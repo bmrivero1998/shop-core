@@ -36,7 +36,7 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
     cartTotal, cartCurrency, insuranceOptIn, setInsuranceOptIn,
     deliveryMethod, setDeliveryMethod, setShippingOptionId,
   } = checkout;
-  const sel = useShippingSelection(checkout, dbConfig);
+  const sel = useShippingSelection(checkout, dbConfig, quotes);
 
   const [errors, setErrors] = useState<Errors>({});
   const formRef = useRef<HTMLFormElement>(null);
