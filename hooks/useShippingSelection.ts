@@ -4,6 +4,7 @@ import type { ProjectConfig } from '../interfaces/config.interface';
 import type { useCheckout } from './useCheckout';
 import { cartWeightGrams, resolveSelectedOption, shippingOptionsFor } from '../utils/checkoutTotals';
 import { normalizePostalCode } from '../utils/postalCode';
+import type { CarrierQuotes } from './useCarrierQuotes';
 import { usesShippingOptions, type ShippingOption } from '../utils/shippingZones';
 
 /**
@@ -12,7 +13,7 @@ import { usesShippingOptions, type ShippingOption } from '../utils/shippingZones
  * que lo que se muestra es exactamente lo que se manda al backend (que de todos
  * modos recalcula el costo con el id de la opción).
  */
-export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, dbConfig?: ProjectConfig | null) {
+export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, dbConfig?: ProjectConfig | null, quotes?: CarrierQuotes) {
   const { cart, cartTotal, customerData, selectedCountry, deliveryMethod, shippingOptionId } = checkout;
   const isPhysical = STORE_CONFIG.businessType === 'physical';
   const a = customerData.billing_address;
@@ -29,7 +30,7 @@ export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, d
 
     const weightGrams = cartWeightGrams(cart);
     const all: ShippingOption[] = useOptions
-      ? shippingOptionsFor({ config: dbConfig, destination: { country, state: a.state, postal_code: a.postal_code }, subtotal: cartTotal, weightGrams })
+      ? shippingOptionsFor({ config: dbConfig, destination: { country, state: a.state, postal_code: a.postal_code }, subtotal: cartTotal, weightGrams, carrierOptions: quotes?.options })
       : [];
     const pickupOption = all.find((o) => o.kind === 'pickup') ?? null;
     // A domicilio solo se cotiza con un CP de formato válido (el backend lo exige igual).
@@ -41,5 +42,5 @@ export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, d
       postalOk: postal.ok, postalError: postal.ok ? '' : postal.error,
       shipOptions, pickupOption, selected, weightGrams, destination: { country, state: a.state, postal_code: a.postal_code },
     };
-  }, [isPhysical, dbConfig, deliveryMethod, shippingOptionId, cart, cartTotal, country, a.state, a.postal_code]);
+  }, [isPhysical, dbConfig, deliveryMethod, shippingOptionId, cart, cartTotal, country, a.state, a.postal_code, quotes?.options]);
 }

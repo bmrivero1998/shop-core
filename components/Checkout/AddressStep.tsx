@@ -6,11 +6,14 @@ import type { ProjectConfig } from '../../interfaces/config.interface';
 import { calculateInsurance, insurancePercent, isInsuranceOffered } from '../../utils/checkoutTotals';
 import { money } from '../../utils/format';
 import { useShippingSelection } from '../../hooks/useShippingSelection';
+import type { CarrierQuotes } from '../../hooks/useCarrierQuotes';
 
 interface Props {
   checkout: ReturnType<typeof useCheckout>;
   /** Configuración del proyecto (para ofrecer el seguro de envío opcional). */
   dbConfig?: ProjectConfig | null;
+  /** Cotizaciones con paquetería (si el negocio las usa). */
+  quotes?: CarrierQuotes;
 }
 
 type Errors = Record<string, string>;
@@ -26,7 +29,7 @@ const Field = ({ name, label, optional, span2, error, children }: { name: string
 );
 
 
-export const AddressStep: React.FC<Props> = ({ checkout, dbConfig }) => {
+export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => {
   const {
     customerData, updateCustomerData, updateBillingAddressField, handlePostalCodeChange, handleColoniaSelect,
     colonias, isLoadingColonias, isShippingAvailable, setStep, handleWhatsAppQuote,
@@ -49,13 +52,14 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig }) => {
     if (!/^\S+@\S+\.\S+$/.test(customerData.email.trim())) e.email = 'Escribe un correo válido, ahí llegará tu confirmación.';
     if (customerData.phone.length < 10) e.phone = 'El teléfono debe tener 10 dígitos.';
     if (isPhysical && sel.useOptions && !sel.selected && (sel.wantsPickup || sel.postalOk)) {
-      e.shipping_option = sel.wantsPickup ? 'Esta opción no está disponible.' : 'Elige cómo quieres recibir tu pedido.';
+      e.shipping_option = sel.wantsPickup ? 'Esta opción no está disponible.' : quotes?.enabled && quotes.status === 'loading' ? 'Espera un momento: estamos cotizando tu envío.' : 'Elige cómo quieres recibir tu pedido.';
     }
     if (sel.needsAddress) {
       if (!a.postal_code) e.postal_code = 'Escribe tu código postal.';
       else if (!sel.postalOk) e.postal_code = sel.postalError;
       else if (!isShippingAvailable) e.postal_code = 'Aún no enviamos a este código postal.';
       if (!a.state.trim()) e.state = 'Escribe tu estado.';
+      if (quotes?.enabled && !a.city.trim()) e.city = 'Escribe tu ciudad o municipio.';
       if (!a.neighborhood.trim()) e.neighborhood = 'Elige o escribe tu colonia.';
       if (!a.street.trim()) e.street = 'Escribe tu calle.';
       if (!a.number_ext.trim()) e.number_ext = 'Falta el número exterior.';
@@ -132,6 +136,11 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig }) => {
             <Field error={errors.state} name="state" label="Estado">
               <input {...aria('state')} className="lm-input" type="text" autoComplete="address-level1" value={a.state} onChange={(e) => updateBillingAddressField('state', e.target.value)} />
             </Field>
+            {quotes?.enabled && (
+              <Field error={errors.city} name="city" label="Ciudad o municipio" span2>
+                <input {...aria('city')} className="lm-input" type="text" autoComplete="address-level2" value={a.city} onChange={(e) => updateBillingAddressField('city', e.target.value)} />
+              </Field>
+            )}
             <Field error={errors.neighborhood} name="neighborhood" label="Colonia" span2>
               {colonias.length > 0 ? (
                 <select {...aria('neighborhood')} className="lm-select" value={a.neighborhood} onChange={(e) => { const c = colonias.find((x) => x.placeName === e.target.value); if (c) handleColoniaSelect(c); }}>
@@ -181,6 +190,18 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig }) => {
             <p className="lm-hint">Escribe tu código postal para ver las opciones de envío.</p>
           ) : !sel.postalOk ? (
             <p className="lm-hint" role="status">{sel.postalError}</p>
+          ) : quotes?.enabled && (!a.state.trim() || !a.city.trim()) ? (
+            <p className="lm-hint">Completa tu estado y ciudad para cotizar el envío con las paqueterías.</p>
+          ) : quotes?.enabled && quotes.status === 'loading' ? (
+            <p className="lm-hint" role="status" style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}><Loader2 className="animate-spin" size={16} aria-hidden="true" /> Cotizando con las paqueterías…</p>
+          ) : quotes?.enabled && quotes.status === 'error' ? (
+            <div className="lm-alert lm-alert--error" role="alert">
+              <AlertTriangle size={18} aria-hidden="true" />
+              <div>
+                {quotes.error}
+                <div><button type="button" className="lm-link" onClick={quotes.retry}>Reintentar</button></div>
+              </div>
+            </div>
           ) : sel.shipOptions.length === 0 ? (
             <div className="lm-alert lm-alert--error" role="alert">
               <AlertTriangle size={18} aria-hidden="true" />

@@ -48,7 +48,8 @@ export interface PickupConfig {
 }
 
 export type FulfillmentMode = 'shipping' | 'pickup' | 'both';
-export type ShippingMode = 'flat' | 'zones';
+/** flat = tarifa plana · zones = por zonas/peso/monto · carriers = cotización en vivo con paquetería (Envia.com). */
+export type ShippingMode = 'flat' | 'zones' | 'carriers';
 
 export interface ShippingSettings {
   fulfillment_mode?: FulfillmentMode | null;
@@ -67,7 +68,7 @@ export interface ShippingDestination {
 
 export interface ShippingOption {
   id: string;
-  kind: 'rate' | 'pickup' | 'flat';
+  kind: 'rate' | 'pickup' | 'flat' | 'carrier';
   label: string;
   price_cents: number;
   eta_text?: string;
@@ -91,12 +92,12 @@ export function effectiveFulfillment(s: ShippingSettings): FulfillmentMode {
 }
 
 export function effectiveShippingMode(s: ShippingSettings): ShippingMode {
-  return s.shipping_mode === 'zones' ? 'zones' : 'flat';
+  return s.shipping_mode === 'zones' || s.shipping_mode === 'carriers' ? s.shipping_mode : 'flat';
 }
 
 /** ¿Hay que usar este módulo, o el cobro sigue el camino plano de siempre? */
 export function usesShippingOptions(s: ShippingSettings): boolean {
-  return effectiveShippingMode(s) === 'zones' || effectiveFulfillment(s) !== 'shipping';
+  return effectiveShippingMode(s) !== 'flat' || effectiveFulfillment(s) !== 'shipping';
 }
 
 function normCountry(c: unknown): string {
@@ -207,12 +208,21 @@ export function listShippingOptions(
   dest: ShippingDestination,
   cart: { subtotal_cents: number; weight_grams: number },
   flat?: { cost_cents: number; free: boolean },
+  /** Modo `carriers`: opciones ya cotizadas y verificadas por el servidor (ver módulo shipping). */
+  carrierOptions?: ShippingOption[],
 ): ShippingOption[] {
   const fulfillment = effectiveFulfillment(settings);
   const options: ShippingOption[] = [];
 
   if (fulfillment !== 'pickup') {
-    if (effectiveShippingMode(settings) === 'zones') {
+    const mode = effectiveShippingMode(settings);
+    if (mode === 'carriers') {
+      const threshold = settings.free_shipping_threshold ?? 0;
+      const free = threshold > 0 && cart.subtotal_cents >= threshold;
+      for (const o of carrierOptions ?? []) {
+        options.push(free ? { ...o, price_cents: 0, free: true } : { ...o, free: false });
+      }
+    } else if (mode === 'zones') {
       const zone = resolveZone(settings.shipping_zones, dest);
       if (zone) options.push(...availableRates(zone, cart, settings.free_shipping_threshold ?? 0));
     } else if (flat) {

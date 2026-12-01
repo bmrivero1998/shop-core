@@ -27,7 +27,7 @@ const MAX_INSURANCE_PERCENT = 20;
 
 export interface CheckoutTotals {
   shippingCost: number;
-  shippingType: 'none' | 'free_shipping' | 'local' | 'international' | 'pickup' | 'zone';
+  shippingType: 'none' | 'free_shipping' | 'local' | 'international' | 'pickup' | 'zone' | 'carrier';
   insuranceCost: number;
   total: number;
   /** Opción elegida (zonas / recoger en tienda). null en tarifa plana o mientras falta elegir. */
@@ -47,6 +47,8 @@ export function shippingOptionsFor(params: {
   destination?: ShippingDestination;
   subtotal: number;
   weightGrams?: number;
+  /** Modo paqueterías: opciones cotizadas por el servidor (POST /shipping/quote). */
+  carrierOptions?: ShippingOption[];
 }): ShippingOption[] {
   const { config } = params;
   if (!config || !usesShippingOptions(config)) return [];
@@ -60,6 +62,7 @@ export function shippingOptionsFor(params: {
     { ...params.destination, country },
     { subtotal_cents: params.subtotal, weight_grams: params.weightGrams ?? 0 },
     { cost_cents: flatCost, free },
+    params.carrierOptions,
   );
 }
 
@@ -93,6 +96,8 @@ export function computeCheckoutTotals(params: {
   destination?: ShippingDestination;
   /** Opción de envío elegida (id de tarifa, 'flat' o 'pickup'). */
   shippingOptionId?: string | null;
+  /** Modo paqueterías: opciones cotizadas por el servidor. */
+  carrierOptions?: ShippingOption[];
   /** Opción ya resuelta por la pantalla (null = todavía no elige). Tiene prioridad sobre shippingOptionId. */
   selectedOption?: ShippingOption | null;
   weightGrams?: number;
@@ -115,12 +120,13 @@ export function computeCheckoutTotals(params: {
       destination: { ...params.destination, country: params.destination?.country || params.destinationCountry || '' },
       subtotal,
       weightGrams: params.weightGrams,
+      carrierOptions: params.carrierOptions,
     });
     shippingOption = params.selectedOption !== undefined ? params.selectedOption : resolveSelectedOption(options, params.shippingOptionId);
     shippingReady = !!shippingOption;
     if (shippingOption) {
       shippingCost = shippingOption.price_cents;
-      shippingType = shippingOption.kind === 'pickup' ? 'pickup' : shippingOption.free ? 'free_shipping' : shippingOption.kind === 'flat' ? (shippingCost === 0 ? 'free_shipping' : 'local') : 'zone';
+      shippingType = shippingOption.kind === 'pickup' ? 'pickup' : shippingOption.free ? 'free_shipping' : shippingOption.kind === 'flat' ? (shippingCost === 0 ? 'free_shipping' : 'local') : shippingOption.kind === 'carrier' ? 'carrier' : 'zone';
     }
   } else if (isPhysical && config) {
     const threshold = Number(config.free_shipping_threshold || 0);

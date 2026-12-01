@@ -8,6 +8,7 @@ import { useCheckout } from './hooks/useCheckout';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { isInsuranceOffered } from './utils/checkoutTotals';
 import { useShippingSelection } from './hooks/useShippingSelection';
+import { useCarrierQuotes } from './hooks/useCarrierQuotes';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -40,7 +41,8 @@ export const CheckoutPage = () => {
   const checkout = useCheckout();
   const { step, setStep, customerData, setLoading, selectedCountry, setSelectedCountry, updateBillingAddressField, insuranceOptIn } = checkout;
   const { config: dbConfig, loading: configLoading } = useProjectConfig();
-  const sel = useShippingSelection(checkout, dbConfig as any);
+  const quotes = useCarrierQuotes(checkout, dbConfig as any);
+  const sel = useShippingSelection(checkout, dbConfig as any, quotes);
 
   const [paymentData, setPaymentData] = useState<any>(null);
   const [paymentProvider, setPaymentProvider] = useState<'stripe' | 'paypal' | 'mercadopago'>('stripe');
@@ -95,6 +97,8 @@ export const CheckoutPage = () => {
           insurance: physical && isInsuranceOffered(dbConfig) && insuranceOptIn && !sel.wantsPickup,
           // Zonas / recoger en tienda: el backend recalcula el costo con este id.
           ...(sel.useOptions && sel.selected ? { shipping_option_id: sel.selected.id } : {}),
+          // Paquetería: la cotización firmada ata el precio al CP y al carrito.
+          ...(quotes.enabled && !sel.wantsPickup && quotes.token ? { shipping_quote_token: quotes.token } : {}),
         };
 
         const baseUrl = STORE_CONFIG.API_URL.replace(/\/v1\/?$/, '');
@@ -117,7 +121,7 @@ export const CheckoutPage = () => {
     };
 
     createPaymentIntent();
-  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, sel.selected?.id, sel.wantsPickup, setLoading]);
+  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, sel.selected?.id, sel.wantsPickup, quotes.token, setLoading]);
 
   if (configLoading) {
     return (
@@ -145,7 +149,7 @@ export const CheckoutPage = () => {
       case 'country':
         return <CountryStep dbConfig={dbConfig as any} checkout={checkout as any} />;
       case 'address':
-        return <AddressStep checkout={checkout} dbConfig={dbConfig as any} />;
+        return <AddressStep checkout={checkout} dbConfig={dbConfig as any} quotes={quotes} />;
       case 'payment':
         return (
           <>
