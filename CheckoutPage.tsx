@@ -1,8 +1,12 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { Link } from 'react-router-dom';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import { useCart } from './CartContext';
-import { STORE_CONFIG } from './config';
+import { STORE_CONFIG, SUPPORTED_COUNTRIES } from './config';
 import { useCheckout } from './hooks/useCheckout';
+import { useProjectConfig } from './hooks/useProjectConfig';
+import { isInsuranceOffered } from './utils/checkoutTotals';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -10,15 +14,6 @@ import { OrderSummary } from './components/Checkout/OrderSummary';
 import { CountryStep } from './components/Checkout/CountryStep';
 import { AddressStep } from './components/Checkout/AddressStep';
 import { PaymentStep } from './components/Checkout/PaymentStep';
-
-import { Loader2, AlertCircle } from 'lucide-react';
-
-// --- CONSTANTES DE TEMA ---
-const colors = STORE_CONFIG.theme.colors;
-const ui = {
-  borderRadius: '12px',
-  fontFamily: "'Inter', sans-serif",
-};
 
 export interface ProjectConfig {
   project_uuid: string;
@@ -31,97 +26,86 @@ export interface ProjectConfig {
   created_at: string;
   updated_at: string;
   origin_country: string;
+  insurance_enabled?: boolean | 0 | 1;
+  insurance_percent?: number;
 }
+
+const COUNTRY_CODES = Object.keys(SUPPORTED_COUNTRIES);
+/** Con un solo país de venta, preguntarlo es un paso inútil: se salta. */
+const SINGLE_COUNTRY = COUNTRY_CODES.length === 1 ? COUNTRY_CODES[0] : null;
 
 export const CheckoutPage = () => {
   const { cart, cartCurrency } = useCart();
   const checkout = useCheckout();
-  const { step, customerData, setLoading, selectedCountry } = checkout;
+  const { step, setStep, customerData, setLoading, selectedCountry, setSelectedCountry, updateBillingAddressField, insuranceOptIn } = checkout;
+  const { config: dbConfig, loading: configLoading } = useProjectConfig();
 
-  const [dbConfig, setDbConfig] = useState<ProjectConfig | null>(null);
-  const [configLoading, setConfigLoading] = useState(true);
-  
-  // Estados para manejar los datos de la pasarela dinámica
   const [paymentData, setPaymentData] = useState<any>(null);
   const [paymentProvider, setPaymentProvider] = useState<'stripe' | 'paypal' | 'mercadopago'>('stripe');
   const [apiError, setApiError] = useState('');
-
   const intentCreatedRef = useRef(false);
 
-  // ✅ Hook 1: Carga de configuración del proyecto
-  useEffect(() => {
-    const fetchConfig = async () => {
-      try {
-        const { data } = await axios.get(
-          `${STORE_CONFIG.API_URL}/projects_config/${STORE_CONFIG.PROJECT_UUID}/config`
-        );
-        setDbConfig(data);
-      } catch (error) {
-        console.error('Error loading config:', error);
-      } finally {
-        setConfigLoading(false);
-      }
-    };
+  useEffect(() => { document.title = `Pagar — ${STORE_CONFIG.storeName}`; }, []);
 
-    fetchConfig();
-  }, []);
-
-  // ✅ Hook 2: Creación de Intención de Pago
+  // Un solo país: se selecciona solo y se pasa directo a los datos
   useEffect(() => {
-    if (!dbConfig) return;
-    if (step !== 'payment') return;
-    if (paymentData) return;
-    if (intentCreatedRef.current) return;
+    if (SINGLE_COUNTRY && step === 'country') {
+      setSelectedCountry(SINGLE_COUNTRY);
+      updateBillingAddressField('country', SINGLE_COUNTRY);
+      setStep('address');
+    }
+  }, [step, setSelectedCountry, updateBillingAddressField, setStep]);
+
+  // Si el cliente regresa a editar sus datos, el pago anterior ya no es válido (monto/dirección):
+  // se descarta para crear uno nuevo al volver a pagar.
+  useEffect(() => {
+    if (step !== 'payment' && paymentData) {
+      setPaymentData(null);
+      intentCreatedRef.current = false;
+    }
+  }, [step, paymentData]);
+
+  // Crea la intención de pago al entrar al paso de pago
+  useEffect(() => {
+    if (!dbConfig || step !== 'payment' || paymentData || intentCreatedRef.current) return;
 
     const createPaymentIntent = async () => {
       setLoading(true);
       setApiError('');
       intentCreatedRef.current = true;
-
       try {
+        const physical = STORE_CONFIG.businessType === 'physical';
         const payload = {
           project_uuid: STORE_CONFIG.PROJECT_UUID,
-          items: cart.map((item) => ({
-            uuid: item.uuid,
-            quantity: item.quantity,
-            variant_uuid: item.selectedVariant?.uuid || null 
-          })),
+          items: cart.map((item) => ({ uuid: item.uuid, quantity: item.quantity, variant_uuid: item.selectedVariant?.uuid || null })),
           customer_data: {
             name: customerData.name,
             email: customerData.email,
             phone: customerData.phone,
             billing_address: customerData.billing_address,
-            shipping_address: STORE_CONFIG.businessType === 'physical' 
-                ? (customerData.shipping_address || customerData.billing_address) 
-                : customerData.billing_address 
+            shipping_address: physical ? customerData.shipping_address || customerData.billing_address : customerData.billing_address,
           },
-          success_url:  `${window.location.origin}/checkout/success` || "https://example.com/success",
-          failure_url: `${window.location.origin}/checkout/cancel` || "https://example.com/cancel",
+          // Rutas reales de la app (antes apuntaban a /checkout/success, que no existe → 404 tras pagar)
+          success_url: `${window.location.origin}/success`,
+          failure_url: `${window.location.origin}/cancel`,
           locale: STORE_CONFIG.locale || 'es-MX',
+          // Solo `true` cuenta en el backend, y solo si el proyecto ofrece el seguro.
+          insurance: physical && isInsuranceOffered(dbConfig) && insuranceOptIn,
         };
 
         const baseUrl = STORE_CONFIG.API_URL.replace(/\/v1\/?$/, '');
-        const { data } = await axios.post(
-          `${baseUrl}/v2/payments/${STORE_CONFIG.provider}/create-intent`,
-          payload
-        );
+        const { data } = await axios.post(`${baseUrl}/v2/payments/${STORE_CONFIG.provider}/create-intent`, payload);
 
         if (data.success && data.data) {
           setPaymentData(data.data);
-          
-          // Detectar automáticamente el proveedor basado en la respuesta del backend
-          if (data.data.clientSecret) {
-            setPaymentProvider('stripe');
-          } else if (data.data.ppOrderId) {
-            setPaymentProvider('paypal');
-          } else if (data.data.preferenceId) {
-            setPaymentProvider('mercadopago');
-          }
+          if (data.data.clientSecret) setPaymentProvider('stripe');
+          else if (data.data.ppOrderId) setPaymentProvider('paypal');
+          else if (data.data.preferenceId) setPaymentProvider('mercadopago');
         } else {
-          throw new Error(data.error || 'Error al crear la intención de pago');
+          throw new Error(data.error || 'No pudimos preparar el pago.');
         }
       } catch (error: any) {
-        setApiError(error.message);
+        setApiError(error?.response?.data?.error || error.message || 'No pudimos preparar el pago.');
         intentCreatedRef.current = false;
       } finally {
         setLoading(false);
@@ -129,60 +113,55 @@ export const CheckoutPage = () => {
     };
 
     createPaymentIntent();
-  }, [
-    dbConfig,
-    step,
-    cart,
-    cartCurrency,
-    customerData,
-    selectedCountry,
-    paymentData,
-    setLoading,
-  ]);
+  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, setLoading]);
 
   if (configLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: colors.background }}>
-        <Loader2 className="animate-spin" size={40} style={{ color: colors.accent }} />
-      </div>
+      <div className="lm-shop"><div className="lm-result" role="status"><Loader2 className="animate-spin" size={32} style={{ color: 'var(--lm-gold)' }} aria-hidden="true" /><p>Cargando…</p></div></div>
     );
   }
 
   if (!dbConfig) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: colors.background }}>
-        <div className="text-center" style={{ color: colors.text }}>
-          <AlertCircle size={40} className="mx-auto mb-4" style={{ color: colors.accent }} />
-          <p className="font-bold">Error cargando configuración</p>
+      <div className="lm-shop">
+        <div className="lm-result">
+          <AlertCircle size={36} aria-hidden="true" style={{ color: 'var(--lm-gold)' }} />
+          <h1>No pudimos cargar el pago</h1>
+          <p>Revisa tu conexión e intenta de nuevo. Tu carrito sigue guardado.</p>
+          <button className="lm-btn" onClick={() => window.location.reload()}>Reintentar</button>
         </div>
       </div>
     );
   }
 
-  if (cart.length === 0) {
-    return <EmptyCart />;
-  }
+  if (cart.length === 0) return <EmptyCart />;
 
   const renderStep = () => {
     switch (step) {
       case 'country':
-        return <CountryStep dbConfig={dbConfig} checkout={checkout} />;
+        return <CountryStep dbConfig={dbConfig as any} checkout={checkout as any} />;
       case 'address':
-        return <AddressStep checkout={checkout} />;
+        return <AddressStep checkout={checkout} dbConfig={dbConfig as any} />;
       case 'payment':
         return (
           <>
             {apiError && (
-              <div className="max-w-lg mx-auto mb-4 p-4 bg-red-50 border border-red-100 rounded-xl flex items-center gap-3 text-red-600">
-                <AlertCircle size={20} />
-                <p className="text-sm font-bold">{apiError}</p>
+              <div className="lm-alert lm-alert--error" role="alert" style={{ marginBottom: '1rem' }}>
+                <AlertCircle size={18} aria-hidden="true" />
+                <div>
+                  <b style={{ color: 'var(--lm-ink)' }}>No pudimos preparar tu pago</b>
+                  <p style={{ margin: '.25rem 0 0' }}>{apiError}</p>
+                  <button className="lm-link" onClick={() => setStep('address')}>Revisar mis datos</button>
+                </div>
               </div>
             )}
             <PaymentStep
               provider={paymentProvider}
               paymentData={paymentData}
               customerData={customerData}
-              dbConfig={dbConfig}
+              dbConfig={dbConfig as any}
+              insuranceOptIn={insuranceOptIn}
+              onEdit={() => setStep('address')}
             />
           </>
         );
@@ -192,42 +171,23 @@ export const CheckoutPage = () => {
   };
 
   return (
-    <div 
-      className="min-h-screen font-sans"
-      style={{ 
-        backgroundColor: colors.background,
-        fontFamily: ui.fontFamily 
-      }}
-    >
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .checkout-container {
-          animation: fadeIn 0.5s ease-out;
-        }
-      `}</style>
+    <div className="lm-shop">
+      <div className="lm-wrap">
+        <Link to="/store" className="lm-back">← Seguir comprando</Link>
+        <h1 className="lm-title" style={{ fontSize: 'clamp(1.5rem, 4vw, 2.1rem)', marginTop: '.75rem' }}>Finalizar compra</h1>
+        <CheckoutProgress step={step} withCountry={!SINGLE_COUNTRY} />
 
-      {/* Header con padding top */}
-      <div 
-        className="border-b sticky top-0 z-40 backdrop-blur-xl"
-        style={{ 
-          backgroundColor: `${colors.background}E6`,
-          borderColor: `${colors.text}10` 
-        }}
-      >
-        <div className="max-w-4xl mx-auto px-4 md:px-6 py-6">
-          <CheckoutProgress step={step} />
+        <div className="lm-checkout">
+          <div>{renderStep()}</div>
+          <OrderSummary
+            cart={cart}
+            currency={cartCurrency}
+            dbConfig={dbConfig as any}
+            destinationCountry={step === 'country' ? undefined : customerData.billing_address.country || selectedCountry || undefined}
+            insuranceOptIn={insuranceOptIn}
+          />
         </div>
       </div>
-
-      {/* Contenido principal con padding top adicional */}
-      <main className="max-w-4xl mx-auto px-4 md:px-6 py-8">
-        <div className="checkout-container">
-          {renderStep()}
-        </div>
-      </main>
     </div>
   );
 };

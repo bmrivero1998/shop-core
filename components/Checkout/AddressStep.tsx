@@ -1,313 +1,172 @@
-import React, { useState } from 'react';
-import { STORE_CONFIG } from '../../config'; 
-import { 
-  MapPin,  
-  User, 
-  Mail, 
-  Phone, 
-  AlertTriangle, 
-  ArrowRight, 
-  MessageCircle,
-  Loader2,
-  FileText,
-  Info,
-  ChevronDown
-} from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { ArrowRight, Loader2, ShieldCheck, AlertTriangle, MessageCircle } from 'lucide-react';
+import { STORE_CONFIG } from '../../config';
 import type { useCheckout } from '../../hooks/useCheckout';
+import type { ProjectConfig } from '../../interfaces/config.interface';
+import { calculateInsurance, insurancePercent, isInsuranceOffered } from '../../utils/checkoutTotals';
+import { money } from '../../utils/format';
 
 interface Props {
   checkout: ReturnType<typeof useCheckout>;
+  /** Configuración del proyecto (para ofrecer el seguro de envío opcional). */
+  dbConfig?: ProjectConfig | null;
 }
 
-export const AddressStep: React.FC<Props> = ({ checkout }) => {
+type Errors = Record<string, string>;
+
+/** Un campo con su etiqueta visible y su error asociado. Vive FUERA del componente: si se
+ *  definiera dentro, cada tecla lo recrearía y el input perdería el foco. */
+const Field = ({ name, label, optional, span2, error, children }: { name: string; label: string; optional?: boolean; span2?: boolean; error?: string; children: React.ReactNode }) => (
+  <div className={`lm-field ${span2 ? 'lm-span-2' : ''}`}>
+    <label className="lm-label" htmlFor={`lm-${name}`}>{label} {optional && <i>(opcional)</i>}</label>
+    {children}
+    {error && <p className="lm-error" id={`lm-${name}-err`} role="alert">{error}</p>}
+  </div>
+);
+
+
+export const AddressStep: React.FC<Props> = ({ checkout, dbConfig }) => {
   const {
-    customerData,
-    updateCustomerData,
-    updateBillingAddressField,
-    handlePostalCodeChange,
-    handleColoniaSelect,
-    colonias,
-    isLoadingColonias,
-    isShippingAvailable,
-    setStep,
-    handleWhatsAppQuote,
+    customerData, updateCustomerData, updateBillingAddressField, handlePostalCodeChange, handleColoniaSelect,
+    colonias, isLoadingColonias, isShippingAvailable, setStep, handleWhatsAppQuote,
+    cartTotal, cartCurrency, insuranceOptIn, setInsuranceOptIn,
   } = checkout;
 
-  const [errors, setErrors] = useState<string[]>([]);
-
-  // Variables para pintar el texto según el tema
-  const colors = STORE_CONFIG.theme.colors;
-  const textColorStyle = { color: colors.accent };
-  const inputTextColorStyle = { color: colors.text };
-
-  // Determinar si pedimos dirección (si es producto físico)
+  const [errors, setErrors] = useState<Errors>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const a = customerData.billing_address;
   const isPhysical = STORE_CONFIG.businessType === 'physical';
 
-  const validateAndContinue = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newErrors: string[] = [];
+  const offersInsurance = isPhysical && isInsuranceOffered(dbConfig);
+  const insuranceAmount = calculateInsurance(cartTotal, dbConfig, true);
 
-    // 1. Validaciones de Contacto
-    if (!customerData.name.trim()) newErrors.push("El nombre es requerido");
-    if (!customerData.email.trim() || !customerData.email.includes('@')) newErrors.push("Email inválido");
-    if (!customerData.phone.trim() || customerData.phone.length < 10) newErrors.push("Teléfono a 10 dígitos requerido");
-
-    // 2. Validaciones de Dirección (Solo si es físico)
+  const validate = (): Errors => {
+    const e: Errors = {};
+    if (!customerData.name.trim()) e.name = 'Escribe tu nombre completo.';
+    if (!/^\S+@\S+\.\S+$/.test(customerData.email.trim())) e.email = 'Escribe un correo válido, ahí llegará tu confirmación.';
+    if (customerData.phone.length < 10) e.phone = 'El teléfono debe tener 10 dígitos.';
     if (isPhysical) {
-      if (!customerData.billing_address.postal_code) newErrors.push("El código postal es requerido");
-      if (!customerData.billing_address.neighborhood) newErrors.push("La colonia es requerida");
-      if (!customerData.billing_address.street) newErrors.push("La calle es requerida");
-      if (!customerData.billing_address.number_ext) newErrors.push("El número exterior es requerido");
-      
-      // Validación de Cobertura (ZipCode Lock)
-      if (!isShippingAvailable) {
-        newErrors.push("Tu código postal requiere cotización manual.");
-      }
+      if (!a.postal_code) e.postal_code = 'Escribe tu código postal.';
+      else if (!isShippingAvailable) e.postal_code = 'Aún no enviamos a este código postal.';
+      if (!a.state.trim()) e.state = 'Escribe tu estado.';
+      if (!a.neighborhood.trim()) e.neighborhood = 'Elige o escribe tu colonia.';
+      if (!a.street.trim()) e.street = 'Escribe tu calle.';
+      if (!a.number_ext.trim()) e.number_ext = 'Falta el número exterior.';
     }
-
-    setErrors(newErrors);
-
-    if (newErrors.length === 0) {
-      setStep('payment');
-    }
+    return e;
   };
 
-return (
-    <form onSubmit={validateAndContinue} className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 text-left">
-      
-      {/* SECCIÓN 1: DATOS DE CONTACTO */}
-      <section className="space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b">
-          <User style={{ color: colors.accent }} size={20} />
-          <h3 className="font-black text-lg uppercase tracking-tight" style={textColorStyle}>Datos de Contacto</h3>
-        </div>
+  const submit = (ev: React.FormEvent) => {
+    ev.preventDefault();
+    const e = validate();
+    setErrors(e);
+    const first = Object.keys(e)[0];
+    if (first) {
+      // Lleva al primer campo con error para que no se quede "sin hacer nada"
+      (formRef.current?.querySelector(`[name="${first}"]`) as HTMLElement | null)?.focus();
+      return;
+    }
+    setStep('payment');
+  };
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase" style={textColorStyle}>Nombre Completo</label>
-            <input
-              type="text"
-              value={customerData.name}
-              onChange={(e) => updateCustomerData('name', e.target.value)}
-              className="w-full !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-              style={inputTextColorStyle}
-              placeholder="Ej. Juan Pérez"
-            />
-          </div>
+  const aria = (name: string) => ({ id: `lm-${name}`, name, 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `lm-${name}-err` : undefined });
 
-          <div className="space-y-1">
-            <label className="text-[10px] font-black uppercase" style={textColorStyle}>Teléfono (WhatsApp)</label>
-            <div className="relative group">
-              {/* Icono centrado con flex */}
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Phone className="text-gray-400 group-focus-within:!text-black transition-colors" size={16} />
-              </div>
-              <input
-                type="tel"
-                value={customerData.phone}
-                onChange={(e) => updateCustomerData('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
-                className="w-full !pl-10 !pr-3 !py-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-                style={inputTextColorStyle}
-                placeholder="10 dígitos"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1 md:col-span-2">
-            <label className="text-[10px] font-black uppercase" style={textColorStyle}>Correo Electrónico</label>
-            <div className="relative group">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Mail className="text-gray-400 group-focus-within:!text-black transition-colors" size={16} />
-              </div>
-              <input
-                type="email"
-                value={customerData.email}
-                onChange={(e) => updateCustomerData('email', e.target.value)}
-                className="w-full !pl-10 !pr-3 !py-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-                style={inputTextColorStyle}
-                placeholder="ejemplo@correo.com"
-              />
-            </div>
-          </div>
+  return (
+    <form ref={formRef} onSubmit={submit} noValidate>
+      <section className="lm-panel">
+        <h2 className="lm-h2">Tus datos</h2>
+        <p className="lm-hint" style={{ marginBottom: '1.25rem' }}>Te enviaremos la confirmación por correo.</p>
+        <div className="lm-form-grid">
+          <Field error={errors.name} name="name" label="Nombre completo" span2>
+            <input {...aria('name')} className="lm-input" type="text" autoComplete="name" value={customerData.name} onChange={(e) => updateCustomerData('name', e.target.value)} />
+          </Field>
+          <Field error={errors.email} name="email" label="Correo electrónico">
+            <input {...aria('email')} className="lm-input" type="email" autoComplete="email" inputMode="email" value={customerData.email} onChange={(e) => updateCustomerData('email', e.target.value)} />
+          </Field>
+          <Field error={errors.phone} name="phone" label="Teléfono (WhatsApp)">
+            <input {...aria('phone')} className="lm-input" type="tel" autoComplete="tel-national" inputMode="numeric" placeholder="10 dígitos" value={customerData.phone} onChange={(e) => updateCustomerData('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} />
+          </Field>
         </div>
       </section>
 
-      {/* SECCIÓN 2: DIRECCIÓN DE ENTREGA */}
       {isPhysical && (
-        <section className="space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b mt-8">
-            <MapPin style={{ color: colors.accent }} size={20} />
-            <h3 className="font-black text-lg uppercase tracking-tight" style={textColorStyle}>
-              Dirección de Entrega
-            </h3>
+        <section className="lm-panel">
+          <h2 className="lm-h2">Dirección de entrega</h2>
+          <p className="lm-hint" style={{ marginBottom: '1.25rem' }}>Con tu código postal te sugerimos la colonia y el estado.</p>
+          <div className="lm-form-grid">
+            <Field error={errors.postal_code} name="postal_code" label="Código postal">
+              <div style={{ position: 'relative' }}>
+                <input {...aria('postal_code')} className="lm-input" type="text" autoComplete="postal-code" inputMode="numeric" maxLength={10} value={a.postal_code} onChange={(e) => handlePostalCodeChange(e.target.value)} />
+                {isLoadingColonias && <Loader2 className="animate-spin" size={18} aria-label="Buscando colonias" style={{ position: 'absolute', right: 12, top: 15, color: 'var(--lm-mute)' }} />}
+              </div>
+            </Field>
+            <Field error={errors.state} name="state" label="Estado">
+              <input {...aria('state')} className="lm-input" type="text" autoComplete="address-level1" value={a.state} onChange={(e) => updateBillingAddressField('state', e.target.value)} />
+            </Field>
+            <Field error={errors.neighborhood} name="neighborhood" label="Colonia" span2>
+              {colonias.length > 0 ? (
+                <select {...aria('neighborhood')} className="lm-select" value={a.neighborhood} onChange={(e) => { const c = colonias.find((x) => x.placeName === e.target.value); if (c) handleColoniaSelect(c); }}>
+                  <option value="">Selecciona tu colonia</option>
+                  {colonias.map((c, i) => <option key={i} value={c.placeName}>{c.placeName}</option>)}
+                </select>
+              ) : (
+                <input {...aria('neighborhood')} className="lm-input" type="text" autoComplete="address-level3" value={a.neighborhood} onChange={(e) => updateBillingAddressField('neighborhood', e.target.value)} />
+              )}
+            </Field>
+            <Field error={errors.street} name="street" label="Calle" span2>
+              <input {...aria('street')} className="lm-input" type="text" autoComplete="address-line1" value={a.street} onChange={(e) => updateBillingAddressField('street', e.target.value)} />
+            </Field>
+            <Field error={errors.number_ext} name="number_ext" label="Número exterior">
+              <input {...aria('number_ext')} className="lm-input" type="text" autoComplete="address-line2" value={a.number_ext} onChange={(e) => updateBillingAddressField('number_ext', e.target.value)} />
+            </Field>
+            <Field error={errors.number_int} name="number_int" label="Número interior" optional>
+              <input {...aria('number_int')} className="lm-input" type="text" value={a.number_int || ''} onChange={(e) => updateBillingAddressField('number_int', e.target.value)} />
+            </Field>
+            <Field error={errors.references} name="references" label="Referencias para el repartidor" optional span2>
+              <input {...aria('references')} className="lm-input" type="text" value={a.references || ''} onChange={(e) => updateBillingAddressField('references', e.target.value)} />
+            </Field>
+            <Field error={errors.tax_id} name="tax_id" label="RFC" optional span2>
+              <input {...aria('tax_id')} className="lm-input" type="text" autoCapitalize="characters" placeholder="XAXX010101000" value={customerData.tax_id || ''} onChange={(e) => updateCustomerData('tax_id', e.target.value.toUpperCase())} />
+              <p className="lm-hint">No emitimos facturas automáticamente. Si la necesitas, pídela por WhatsApp al terminar tu compra.</p>
+            </Field>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Código Postal */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase" style={textColorStyle}>Código Postal</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={customerData.billing_address.postal_code}
-                  onChange={(e) => handlePostalCodeChange(e.target.value)}
-                  className={`w-full !p-3 !bg-gray-50 !border-2 !rounded-xl focus:!ring-0 !transition !font-mono !font-bold !tracking-widest !text-black ${
-                    !isShippingAvailable && customerData.billing_address.postal_code.length >= 4 
-                      ? "!border-red-500 !text-red-600 !bg-red-50" 
-                      : "!border-transparent focus:!border-black"
-                  }`}
-                  style={!isShippingAvailable && customerData.billing_address.postal_code.length >= 4 ? {} : inputTextColorStyle}
-                  placeholder="C.P."
-                  maxLength={10} 
-                />
-                {isLoadingColonias && (
-                  <div className="absolute right-3 inset-y-0 flex items-center">
-                    <Loader2 className="animate-spin text-gray-400" size={18} />
-                  </div>
+          {!isShippingAvailable && a.postal_code.length >= 4 && (
+            <div className="lm-alert lm-alert--error" role="alert" style={{ marginTop: '1rem' }}>
+              <AlertTriangle size={18} aria-hidden="true" />
+              <div>
+                Todavía no enviamos a este código postal.
+                {STORE_CONFIG.rawWhatsApp && (
+                  <div><button type="button" className="lm-link" onClick={handleWhatsAppQuote}><MessageCircle size={14} aria-hidden="true" /> Cotizar por WhatsApp</button></div>
                 )}
               </div>
             </div>
-
-            {/* Estado */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-black uppercase" style={textColorStyle}>Estado / Provincia</label>
-              <input
-                type="text"
-                value={customerData.billing_address.state}
-                onChange={(e) => updateBillingAddressField('state', e.target.value)}
-                className="w-full !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-                style={inputTextColorStyle}
-                placeholder="Estado"
-              />
-            </div>
-
-            {/* Colonia (Select con blindaje) */}
-            <div className="space-y-1 md:col-span-2">
-              <label className="text-[10px] font-black uppercase" style={textColorStyle}>Colonia / Asentamiento</label>
-              <div className="relative group" style={{ isolation: 'isolate' }}>
-                {colonias.length > 0 ? (
-                  <>
-                    <select
-                      value={customerData.billing_address.neighborhood}
-                      onChange={(e) => {
-                        const selected = colonias.find(c => c.placeName === e.target.value);
-                        if (selected) handleColoniaSelect(selected);
-                      }}
-                      className="w-full !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !appearance-none !font-medium !text-black !pr-10"
-                      style={{ ...inputTextColorStyle, backgroundImage: 'none' }}
-                    >
-                      <option value="">Selecciona tu colonia...</option>
-                      {colonias.map((c, idx) => (
-                        <option key={idx} value={c.placeName}>{c.placeName}</option>
-                      ))}
-                    </select>
-                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
-                      <ChevronDown size={16} className="text-gray-400" />
-                    </div>
-                  </>
-                ) : (
-                  <input
-                    type="text"
-                    value={customerData.billing_address.neighborhood}
-                    onChange={(e) => updateBillingAddressField('neighborhood', e.target.value)}
-                    className="w-full !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-                    style={inputTextColorStyle}
-                    placeholder="Escribe tu colonia..."
-                  />
-                )}
-              </div>
-            </div>
-
-            {/* Calle y Números */}
-         <div className="space-y-1 md:col-span-2">
-          <label className="text-[10px] font-black uppercase" style={textColorStyle}>
-            Calle y Número
-          </label>
-
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              placeholder="Calle"
-              value={customerData.billing_address.street}
-              onChange={(e) => updateBillingAddressField('street', e.target.value)}
-              className="w-full md:flex-[3] md:w-auto !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-              style={inputTextColorStyle}
-            />
-
-            <input
-              type="text"
-              placeholder="No. Ext"
-              value={customerData.billing_address.number_ext}
-              onChange={(e) => updateBillingAddressField('number_ext', e.target.value)}
-              className="w-[calc(50%-4px)] md:flex-1 md:w-auto !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-              style={inputTextColorStyle}
-            />
-
-            <input
-              type="text"
-              placeholder="Int (Opcional)"
-              value={customerData.billing_address.number_int}
-              onChange={(e) => updateBillingAddressField('number_int', e.target.value)}
-              className="w-[calc(50%-4px)] md:flex-1 md:w-auto !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-medium !text-black"
-              style={inputTextColorStyle}
-            />
-          </div>
-        </div>
-
-            {/* RFC / Tax ID */}
-            <div className="space-y-1 md:col-span-2 mt-2 pt-4 border-t border-dashed">
-              <label className="text-[10px] font-black uppercase flex items-center gap-1" style={textColorStyle}>
-                <FileText size={12} style={{ color: colors.accent }}/> RFC / Tax ID (Opcional)
-              </label>
-              <input
-                type="text"
-                value={customerData.tax_id || ''}
-                onChange={(e) => updateCustomerData('tax_id', e.target.value.toUpperCase())}
-                className="w-full !p-3 !bg-gray-50 !border-none !rounded-xl focus:!ring-2 focus:!ring-black !transition !font-mono !uppercase !text-black"
-                style={inputTextColorStyle}
-                placeholder="XAXX010101000"
-              />
-            </div>
-          </div>
+          )}
         </section>
       )}
 
-      {/* --- NOTAS Y ERRORES --- */}
-      <div className="bg-gray-100 !p-4 !rounded-2xl flex gap-3 border border-gray-200">
-        <Info className="text-gray-400 shrink-0" size={20} />
-        <div className="space-y-1">
-          <h4 className="text-xs font-black uppercase" style={textColorStyle}>Nota sobre Facturación</h4>
-          <p className="text-[10px] leading-relaxed font-medium" style={inputTextColorStyle}>
-            No emitimos facturas ni retenemos impuestos directamente. 
-            <strong> Solicítala por WhatsApp al finalizar tu compra.</strong>
-          </p>
-        </div>
-      </div>
+      {/* El seguro se elige AQUÍ, antes de pagar: el pago se crea al pasar al siguiente paso con el monto definitivo */}
+      {offersInsurance && insuranceAmount > 0 && (
+        <label className="lm-check" style={{ marginTop: '1rem' }}>
+          <input type="checkbox" checked={insuranceOptIn} onChange={(e) => setInsuranceOptIn(e.target.checked)} />
+          <span className="lm-check__text">
+            <b>
+              <span style={{ display: 'inline-flex', gap: '.5rem', alignItems: 'center' }}><ShieldCheck size={16} aria-hidden="true" /> Agregar seguro de envío</span>
+              <span className="lm-num" style={{ color: 'var(--lm-gold-hi)' }}>+{money(insuranceAmount, cartCurrency)}</span>
+            </b>
+            <span>Cubre pérdida o daño durante el envío ({insurancePercent(dbConfig)}% del valor de tus productos).</span>
+          </span>
+        </label>
+      )}
 
-      {errors.length > 0 && (
-        <div className="bg-red-50 !p-4 !rounded-xl border border-red-100">
-          <div className="flex items-center gap-2 mb-2 font-bold text-sm text-red-600">
-            <AlertTriangle size={16} />
-            <span>Faltan datos:</span>
-          </div>
-          <ul className="list-disc list-inside text-xs space-y-1 font-medium text-red-500">
-            {errors.map((err, i) => <li key={i}>{err}</li>)}
-          </ul>
+      {Object.keys(errors).length > 0 && (
+        <div className="lm-alert lm-alert--error" role="alert" style={{ marginTop: '1rem' }}>
+          <AlertTriangle size={18} aria-hidden="true" /> Revisa los campos marcados para continuar.
         </div>
       )}
 
-      {/* BOTÓN CONTINUAR */}
-      <button
-        type="submit"
-        disabled={isPhysical && !isShippingAvailable}
-        className={`w-full !py-4 !rounded-2xl !font-black flex items-center justify-center gap-3 transition shadow-xl ${
-          (isPhysical && !isShippingAvailable)
-            ? '!bg-gray-300 !cursor-not-allowed !text-gray-500'
-            : '!bg-black hover:!bg-gray-800 hover:scale-[1.01] active:scale-95 !text-white'
-        }`}
-      >
-        Continuar al Pago
-        <ArrowRight size={20} />
+      <button type="submit" className="lm-btn lm-btn--block" style={{ marginTop: '1.25rem' }} disabled={isPhysical && !isShippingAvailable}>
+        Continuar al pago <ArrowRight size={18} aria-hidden="true" />
       </button>
     </form>
   );

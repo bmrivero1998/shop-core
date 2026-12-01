@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import './shop.css';
+import { parseImages } from './utils/format';
 
 // --- TIPOS ---
 export interface CartItem {
@@ -51,42 +53,40 @@ updateQuantity: (uuid: string, delta: number, variantUuid?: string) => void;
 // --- ESTADO DEL TOAST ---
 type ToastState = { show: boolean; message: string; type: 'success' | 'error' };
 
+const CART_KEY = 'metritrak_cart';
+
+function readSavedCart(): CartItem[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [cartCurrency, setCartCurrency] = useState<string>('mxn');
+  // Se lee de localStorage ANTES del primer render. Antes se cargaba en un efecto y
+  // el efecto de guardado escribía `[]` primero: con StrictMode (o un render doble)
+  // el carrito guardado se perdía al recargar.
+  const [cart, setCart] = useState<CartItem[]>(readSavedCart);
+  const [cartCurrency, setCartCurrency] = useState<string>(() => readSavedCart()[0]?.currency || 'mxn');
   const [isOpen, setIsOpen] = useState(false);
   const [toast, setToast] = useState<ToastState>({ show: false, message: '', type: 'success' });
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 1. Cargar carrito de localStorage al iniciar
+  // Guardar ante cambios (el estado inicial ya viene cargado, no pisa nada)
   useEffect(() => {
-    const savedCart = localStorage.getItem('metritrak_cart');
-    if (savedCart) {
-      try {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          setCart(parsed);
-          if (parsed.length > 0) setCartCurrency(parsed[0].currency);
-        }
-      } catch (e) {
-        console.error("Error al recuperar el carrito:", e);
-      }
-    }
-  }, []);
-
-  // 2. Guardar en localStorage ante cambios
-  useEffect(() => {
-    localStorage.setItem('metritrak_cart', JSON.stringify(cart));
-    if (cart.length > 0) {
-      setCartCurrency(cart[0].currency);
-    }
+    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* modo privado */ }
+    if (cart.length > 0) setCartCurrency(cart[0].currency || 'mxn');
   }, [cart]);
 
   // Helper para notificaciones tipo Toast
   const showNotification = (message: string, type: 'success' | 'error') => {
     setToast({ show: true, message, type });
-    setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
   };
 
   // --- LÓGICA DE AGREGAR (EL GUARDIÁN) ---
@@ -121,9 +121,7 @@ const addToCart = (product: any) => {
         name: product.name,
         price: product.price,
         currency: newCurrency,
-        image: product.images
-          ? product.images.split(',')[0]
-          : product.image || '',
+        image: parseImages(product.images)[0] || product.image || '',
         quantity: qtyToAdd,
         sku: product.sku,
         category_id: product.category_id,
@@ -173,7 +171,7 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
 
   const clearCart = () => {
     setCart([]);
-    localStorage.removeItem('metritrak_cart');
+    try { localStorage.removeItem(CART_KEY); } catch { /* noop */ }
   };
 
   const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
@@ -194,20 +192,12 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
     }}>
       {children}
 
-      {/* RENDER DEL TOAST */}
-      <div 
-        className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] transition-all duration-500 transform ${
-          toast.show ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'
-        }`}
-      >
-        <div className={`flex items-center gap-3 px-6 py-3 rounded-2xl shadow-2xl border ${
-          toast.type === 'error' 
-            ? 'bg-red-50 border-red-200 text-red-700' 
-            : 'bg-zinc-900 border-zinc-800 text-white'
-        }`}>
-          {toast.type === 'error' ? <AlertCircle size={20} /> : <CheckCircle2 size={20} className="text-emerald-400" />}
-          <span className="font-bold text-sm tracking-tight">{toast.message}</span>
-          <button onClick={() => setToast(prev => ({ ...prev, show: false }))} className="ml-2 opacity-50 hover:opacity-100">
+      {/* AVISO: vive en su propia capa, por encima del cajón del carrito */}
+      <div className="lm-toast" data-show={toast.show} role="status" aria-live="polite">
+        <div className={`lm-toast__box ${toast.type === 'error' ? 'lm-toast__box--error' : ''}`}>
+          {toast.type === 'error' ? <AlertCircle size={20} /> : <CheckCircle2 size={20} />}
+          <span>{toast.message}</span>
+          <button className="lm-icon-btn" style={{ width: 28, height: 28 }} aria-label="Cerrar aviso" onClick={() => setToast(prev => ({ ...prev, show: false }))}>
             <X size={16} />
           </button>
         </div>
