@@ -13,6 +13,8 @@ export interface CartItem {
   quantity: number;
   sku?: string;
   category_id?: string;
+  /** Peso por pieza en gramos (para tarifas de envío por peso). */
+  weight_grams?: number | null;
   selectedVariant?: {
   uuid: string;
   variant_name: string;
@@ -31,6 +33,7 @@ interface CartContextType {
   quantity?: number;
   sku?: string;
   category_id?: string;
+  weight_grams?: number | null;
   selectedVariant?: {
     uuid: string;
     variant_name: string;
@@ -125,6 +128,7 @@ const addToCart = (product: any) => {
         quantity: qtyToAdd,
         sku: product.sku,
         category_id: product.category_id,
+        weight_grams: product.weight_grams ?? null,
         selectedVariant: variant
           ? {
               uuid: variant.uuid,

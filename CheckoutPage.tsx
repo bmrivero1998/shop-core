@@ -7,6 +7,7 @@ import { STORE_CONFIG, SUPPORTED_COUNTRIES } from './config';
 import { useCheckout } from './hooks/useCheckout';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { isInsuranceOffered } from './utils/checkoutTotals';
+import { useShippingSelection } from './hooks/useShippingSelection';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -39,6 +40,7 @@ export const CheckoutPage = () => {
   const checkout = useCheckout();
   const { step, setStep, customerData, setLoading, selectedCountry, setSelectedCountry, updateBillingAddressField, insuranceOptIn } = checkout;
   const { config: dbConfig, loading: configLoading } = useProjectConfig();
+  const sel = useShippingSelection(checkout, dbConfig as any);
 
   const [paymentData, setPaymentData] = useState<any>(null);
   const [paymentProvider, setPaymentProvider] = useState<'stripe' | 'paypal' | 'mercadopago'>('stripe');
@@ -90,7 +92,9 @@ export const CheckoutPage = () => {
           failure_url: `${window.location.origin}/cancel`,
           locale: STORE_CONFIG.locale || 'es-MX',
           // Solo `true` cuenta en el backend, y solo si el proyecto ofrece el seguro.
-          insurance: physical && isInsuranceOffered(dbConfig) && insuranceOptIn,
+          insurance: physical && isInsuranceOffered(dbConfig) && insuranceOptIn && !sel.wantsPickup,
+          // Zonas / recoger en tienda: el backend recalcula el costo con este id.
+          ...(sel.useOptions && sel.selected ? { shipping_option_id: sel.selected.id } : {}),
         };
 
         const baseUrl = STORE_CONFIG.API_URL.replace(/\/v1\/?$/, '');
@@ -113,7 +117,7 @@ export const CheckoutPage = () => {
     };
 
     createPaymentIntent();
-  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, setLoading]);
+  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, sel.selected?.id, sel.wantsPickup, setLoading]);
 
   if (configLoading) {
     return (
@@ -184,7 +188,8 @@ export const CheckoutPage = () => {
             currency={cartCurrency}
             dbConfig={dbConfig as any}
             destinationCountry={step === 'country' ? undefined : customerData.billing_address.country || selectedCountry || undefined}
-            insuranceOptIn={insuranceOptIn}
+            insuranceOptIn={insuranceOptIn && !sel.wantsPickup}
+            shipping={{ useOptions: sel.useOptions, selected: sel.selected, weightGrams: sel.weightGrams, destination: sel.destination }}
           />
         </div>
       </div>
