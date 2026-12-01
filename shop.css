@@ -327,3 +327,11 @@ body:has(.lm-shop)::before, body:has(.lm-drawer)::before { display: none !import
   .lm-shop *, .lm-drawer *, .lm-toast { animation: none !important; transition: none !important; }
   .lm-card:hover .lm-frame img { transform: none; }
 }
+
+/* ── Entrega: envío a domicilio / recoger / opciones de envío ───────────── */
+.lm-choice-row { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 560px) { .lm-choice-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.lm-choice-col { display: grid; gap: .6rem; }
+.lm-check input[type="radio"] { border-radius: 50%; }
+.lm-check input[type="radio"]:checked::after { width: 8px; height: 8px; border: 0; border-radius: 50%; background: #1a1205; transform: none; }
+.lm-check:has(input:focus-visible) { outline: 2px solid var(--lm-gold); outline-offset: 2px; }

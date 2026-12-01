@@ -4,6 +4,7 @@ import { STORE_CONFIG } from '../../config';
 import { ProductImage } from '../ProductImage';
 import { money } from '../../utils/format';
 import { computeCheckoutTotals, type TotalsConfig } from '../../utils/checkoutTotals';
+import type { ShippingOption } from '../../utils/shippingZones';
 
 interface Props {
   cart: any[];
@@ -12,18 +13,24 @@ interface Props {
   /** País de destino; sin él (paso 1) el envío se muestra como "se calcula después". */
   destinationCountry?: string;
   insuranceOptIn?: boolean;
+  /** Envíos por zonas / recoger en tienda: opción elegida (null = aún no elige) y su peso. */
+  shipping?: { useOptions: boolean; selected: ShippingOption | null; weightGrams: number; destination: { country?: string; state?: string; postal_code?: string } };
 }
 
 /**
  * Resumen del pedido. En escritorio va fijo a un lado; en móvil va arriba, plegado,
  * mostrando ya el total. Usa los MISMOS cálculos que el backend (envío gratis, seguro).
  */
-export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destinationCountry, insuranceOptIn }) => {
+export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destinationCountry, insuranceOptIn, shipping }) => {
   const [open, setOpen] = useState(false);
   const isPhysical = STORE_CONFIG.businessType === 'physical';
   const subtotal = cart.reduce((a, i) => a + i.price * i.quantity, 0);
-  const t = computeCheckoutTotals({ subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn });
-  const shippingKnown = isPhysical && !!destinationCountry;
+  const useOptions = !!shipping?.useOptions;
+  const t = computeCheckoutTotals({
+    subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn,
+    ...(useOptions ? { destination: shipping!.destination, selectedOption: shipping!.selected, weightGrams: shipping!.weightGrams } : {}),
+  });
+  const shippingKnown = isPhysical && (useOptions ? t.shippingReady : !!destinationCountry);
 
   return (
     <aside className="lm-aside lm-panel" aria-label="Resumen del pedido">
@@ -53,9 +60,9 @@ export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destin
           <div className="lm-row"><dt className="lm-muted">Subtotal</dt><dd className="lm-num">{money(subtotal, currency)}</dd></div>
           {isPhysical && (
             <div className="lm-row">
-              <dt className="lm-muted">Envío</dt>
+              <dt className="lm-muted">{t.shippingOption ? t.shippingOption.label : 'Envío'}</dt>
               <dd className="lm-num">
-                {!shippingKnown ? <span className="lm-muted">Se calcula con tu dirección</span>
+                {!shippingKnown ? <span className="lm-muted">{useOptions ? 'Elige tu opción de envío' : 'Se calcula con tu dirección'}</span>
                   : t.shippingCost === 0 ? <span className="lm-ok">Gratis</span> : money(t.shippingCost, currency)}
               </dd>
             </div>

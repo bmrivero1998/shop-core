@@ -5,7 +5,15 @@
  * Si cambias una regla allá, cámbiala aquí. Todo en centavos.
  */
 
-export interface TotalsConfig {
+import {
+  listShippingOptions,
+  usesShippingOptions,
+  type ShippingDestination,
+  type ShippingOption,
+  type ShippingSettings,
+} from './shippingZones';
+
+export interface TotalsConfig extends ShippingSettings {
   origin_country?: string;
   shipping_local_cost?: number;
   shipping_intl_cost?: number;
@@ -19,9 +27,49 @@ const MAX_INSURANCE_PERCENT = 20;
 
 export interface CheckoutTotals {
   shippingCost: number;
-  shippingType: 'none' | 'free_shipping' | 'local' | 'international';
+  shippingType: 'none' | 'free_shipping' | 'local' | 'international' | 'pickup' | 'zone' | 'carrier';
   insuranceCost: number;
   total: number;
+  /** Opción elegida (zonas / recoger en tienda). null en tarifa plana o mientras falta elegir. */
+  shippingOption: ShippingOption | null;
+  /** ¿Ya se puede mostrar el costo de envío? (hay destino y, con opciones, una elegida) */
+  shippingReady: boolean;
+}
+
+/** Peso total del carrito en gramos (piezas sin peso cuentan 0, igual que el backend). */
+export function cartWeightGrams(cart: Array<{ quantity: number; weight_grams?: number | null }>): number {
+  return cart.reduce((a, i) => a + Math.max(0, Math.round(Number(i.weight_grams) || 0)) * (Number(i.quantity) || 0), 0);
+}
+
+/** Opciones disponibles para este carrito y destino (vacío si el proyecto usa tarifa plana sin recoger en tienda). */
+export function shippingOptionsFor(params: {
+  config?: TotalsConfig | null;
+  destination?: ShippingDestination;
+  subtotal: number;
+  weightGrams?: number;
+  /** Modo paqueterías: opciones cotizadas por el servidor (POST /shipping/quote). */
+  carrierOptions?: ShippingOption[];
+}): ShippingOption[] {
+  const { config } = params;
+  if (!config || !usesShippingOptions(config)) return [];
+  const country = params.destination?.country || '';
+  const origin = config.origin_country || 'MX';
+  const threshold = Number(config.free_shipping_threshold || 0);
+  const free = threshold > 0 && params.subtotal >= threshold;
+  const flatCost = free ? 0 : country === origin ? Number(config.shipping_local_cost || 0) : Number(config.shipping_intl_cost || 0);
+  return listShippingOptions(
+    config,
+    { ...params.destination, country },
+    { subtotal_cents: params.subtotal, weight_grams: params.weightGrams ?? 0 },
+    { cost_cents: flatCost, free },
+    params.carrierOptions,
+  );
+}
+
+/** La opción elegida, o la única disponible (como el backend); null si hay que elegir. */
+export function resolveSelectedOption(options: ShippingOption[], id?: string | null): ShippingOption | null {
+  if (id) return options.find((o) => o.id === id) ?? (options.length === 1 ? options[0]! : null);
+  return options.length === 1 ? options[0]! : null;
 }
 
 /** ¿El proyecto ofrece seguro de envío opcional? */
@@ -44,6 +92,15 @@ export function computeCheckoutTotals(params: {
   subtotal: number;
   config?: TotalsConfig | null;
   destinationCountry?: string;
+  /** Destino completo (país, estado, CP): hace falta para zonas. */
+  destination?: ShippingDestination;
+  /** Opción de envío elegida (id de tarifa, 'flat' o 'pickup'). */
+  shippingOptionId?: string | null;
+  /** Modo paqueterías: opciones cotizadas por el servidor. */
+  carrierOptions?: ShippingOption[];
+  /** Opción ya resuelta por la pantalla (null = todavía no elige). Tiene prioridad sobre shippingOptionId. */
+  selectedOption?: ShippingOption | null;
+  weightGrams?: number;
   /** false para servicios digitales/presenciales: sin envío ni seguro. */
   isPhysical?: boolean;
   insuranceOptIn?: boolean;
@@ -53,11 +110,28 @@ export function computeCheckoutTotals(params: {
 
   let shippingCost = 0;
   let shippingType: CheckoutTotals['shippingType'] = 'none';
+  let shippingOption: ShippingOption | null = null;
+  let shippingReady = isPhysical && !!(params.destination?.country || params.destinationCountry);
 
-  if (isPhysical && config) {
+  if (isPhysical && config && usesShippingOptions(config)) {
+    // Zonas / recoger en tienda: el costo sale de la opción elegida.
+    const options = shippingOptionsFor({
+      config,
+      destination: { ...params.destination, country: params.destination?.country || params.destinationCountry || '' },
+      subtotal,
+      weightGrams: params.weightGrams,
+      carrierOptions: params.carrierOptions,
+    });
+    shippingOption = params.selectedOption !== undefined ? params.selectedOption : resolveSelectedOption(options, params.shippingOptionId);
+    shippingReady = !!shippingOption;
+    if (shippingOption) {
+      shippingCost = shippingOption.price_cents;
+      shippingType = shippingOption.kind === 'pickup' ? 'pickup' : shippingOption.free ? 'free_shipping' : shippingOption.kind === 'flat' ? (shippingCost === 0 ? 'free_shipping' : 'local') : shippingOption.kind === 'carrier' ? 'carrier' : 'zone';
+    }
+  } else if (isPhysical && config) {
     const threshold = Number(config.free_shipping_threshold || 0);
     const origin = config.origin_country || 'MX';
-    const destination = params.destinationCountry || '';
+    const destination = params.destination?.country || params.destinationCountry || '';
 
     if (threshold > 0 && subtotal >= threshold) {
       shippingType = 'free_shipping';
@@ -70,7 +144,8 @@ export function computeCheckoutTotals(params: {
     }
   }
 
-  const insuranceCost = isPhysical ? calculateInsurance(subtotal, config, !!params.insuranceOptIn) : 0;
+  // Recoger en tienda no lleva seguro de envío (no hay trayecto que asegurar).
+  const insuranceCost = isPhysical && shippingOption?.kind !== 'pickup' ? calculateInsurance(subtotal, config, !!params.insuranceOptIn) : 0;
 
-  return { shippingCost, shippingType, insuranceCost, total: subtotal + shippingCost + insuranceCost };
+  return { shippingCost, shippingType, insuranceCost, total: subtotal + shippingCost + insuranceCost, shippingOption, shippingReady };
 }

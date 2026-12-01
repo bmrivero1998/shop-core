@@ -9,6 +9,12 @@
   /** Seguro de envío opcional (lo configura el negocio en MetriTrak). */
   insurance_enabled?: boolean | 0 | 1;
   insurance_percent?: number;
+  /** Cómo entrega el negocio: solo envíos (default), solo recoger en tienda o ambos. */
+  fulfillment_mode?: 'shipping' | 'pickup' | 'both';
+  /** Tarifa plana de siempre o por zonas/peso/monto. */
+  shipping_mode?: 'flat' | 'zones' | 'carriers';
+  shipping_zones?: import('../utils/shippingZones').ShippingZone[];
+  pickup_config?: import('../utils/shippingZones').PickupConfig | null;
 }
 
 export interface CheckoutContext {

@@ -42,6 +42,11 @@ export const useCheckout = () => {
   // (y el pedido) se crean al entrar a ese paso con el monto ya definitivo.
   const [insuranceOptIn, setInsuranceOptIn] = useState(false);
   
+  // Entrega: 'ship' (a domicilio) o 'pickup' (recoger en tienda) cuando el negocio ofrece ambas,
+  // y la opción de envío elegida (id de tarifa de zona). El backend recalcula el costo con ese id.
+  const [deliveryMethod, setDeliveryMethod] = useState<'ship' | 'pickup'>('ship');
+  const [shippingOptionId, setShippingOptionId] = useState<string>('');
+
   // 2. PAÍS SELECCIONADO
   const [selectedCountry, setSelectedCountry] = useState<string>('');
   
@@ -237,6 +242,10 @@ export const useCheckout = () => {
     shippingSameAsBilling,
     insuranceOptIn,
     setInsuranceOptIn,
+    deliveryMethod,
+    setDeliveryMethod,
+    shippingOptionId,
+    setShippingOptionId,
     colonias,
     isLoadingColonias,
 
