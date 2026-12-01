@@ -1,229 +1,110 @@
+import React, { useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Minus, Plus, Trash2, X, Truck } from 'lucide-react';
 import { useCart } from './CartContext';
-import { STORE_CONFIG } from './config';
-import { 
-  X, 
-  Minus, 
-  Plus, 
-  Trash2, 
-  ShoppingBag, 
-  ArrowRight 
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useProjectConfig } from './hooks/useProjectConfig';
+import { ProductImage } from './components/ProductImage';
+import { money } from './utils/format';
 
+/** Cajón del carrito. Cierra con Esc o tocando fuera; el foco entra al abrir y la página no se desplaza detrás. */
 export const CartModal = () => {
-  const { 
-    cart, 
-    isOpen, 
-    setIsOpen, 
-    removeFromCart, 
-    updateQuantity, 
-    cartTotal, 
-    cartCurrency,
-    totalItems 
-  } = useCart();
+  const { cart, isOpen, setIsOpen, removeFromCart, updateQuantity, cartTotal, cartCurrency, totalItems } = useCart();
+  const { config } = useProjectConfig();
+  const navigate = useNavigate();
+  const closeRef = useRef<HTMLButtonElement>(null);
 
-  const navigate = useNavigate(); 
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setIsOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, setIsOpen]);
 
   if (!isOpen) return null;
 
-  const handleCheckout = () => {
-    setIsOpen(false);
-    navigate('/checkout');
-  };
+  // Barra de envío gratis: solo si el negocio la configuró
+  const threshold = Number(config?.free_shipping_threshold || 0);
+  const missing = Math.max(threshold - cartTotal, 0);
+  const progress = threshold > 0 ? Math.min(100, Math.round((cartTotal / threshold) * 100)) : 0;
+
+  const checkout = () => { setIsOpen(false); navigate('/checkout'); };
 
   return (
-    <div className="fixed inset-0 z-[2000] overflow-hidden">
-      
-      {/* Overlay */}
-      <div 
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity"
-        onClick={() => setIsOpen(false)}
-      />
+    <div className="lm-drawer" role="dialog" aria-modal="true" aria-labelledby="lm-cart-title">
+      <div className="lm-drawer__scrim" onClick={() => setIsOpen(false)} />
+      <div className="lm-drawer__panel">
+        <div className="lm-drawer__head">
+          <h2 className="lm-drawer__title" id="lm-cart-title">
+            Tu carrito <span className="lm-note lm-num">({totalItems})</span>
+          </h2>
+          <button ref={closeRef} className="lm-icon-btn" aria-label="Cerrar carrito" onClick={() => setIsOpen(false)}><X size={22} /></button>
+        </div>
 
-      <div className="absolute inset-y-0 right-0 max-w-full flex">
-        <div className={`w-screen max-w-md transform transition-transform duration-500 ease-in-out ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
-          
-          <div className="h-full flex flex-col bg-white shadow-2xl">
-            
-            {/* HEADER */}
-            <div className="px-6 py-6 border-b flex items-center justify-between bg-white sticky top-0 z-10">
-              <div className="flex items-center gap-3">
-                <ShoppingBag size={24} className="text-black" />
-                <h2 className="text-xl font-black uppercase tracking-tighter text-black">
-                  Tu Carrito
-                </h2>
-                <span className="bg-gray-100 text-gray-500 text-[10px] font-black px-2 py-1 rounded-full">
-                  {totalItems} {totalItems === 1 ? 'ITEM' : 'ITEMS'}
-                </span>
-              </div>
-              <button 
-                onClick={() => setIsOpen(false)}
-                className="p-2 hover:bg-gray-100 rounded-full transition text-black"
-              >
-                <X size={24} />
-              </button>
-            </div>
-
-            {/* LISTA */}
-            <div className="flex-1 overflow-y-auto px-6 py-4 bg-white">
-              {cart.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center space-y-4 opacity-40">
-                  <ShoppingBag size={80} strokeWidth={1} className="text-black" />
-                  <p className="font-bold text-lg text-black uppercase tracking-tighter">
-                    Tu carrito está vacío
-                  </p>
-                  <button 
-                    onClick={() => setIsOpen(false)}
-                    className="text-xs underline font-black uppercase tracking-widest text-black"
-                  >
-                    Volver a la tienda
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {cart.map((item) => (
-                    <div
-                      key={`${item.uuid}-${item.selectedVariant?.uuid ?? 'base'}`}
-                      className="flex gap-4 border-b border-gray-50 pb-6"
-                    >
-                      {/* Imagen */}
-                      <div className="w-20 h-20 bg-gray-50 rounded-2xl overflow-hidden flex-shrink-0 border border-gray-100">
-                        <img 
-                          src={item.image} 
-                          alt={item.name} 
-                          className="w-full h-full object-cover mix-blend-multiply" 
-                        />
+        {cart.length === 0 ? (
+          <div className="lm-vacio">
+            <h3 className="lm-h2">Tu carrito está vacío</h3>
+            <p>Agrega algo de la tienda y aparecerá aquí.</p>
+            <Link to="/store" className="lm-btn" onClick={() => setIsOpen(false)}>Ver la tienda</Link>
+          </div>
+        ) : (
+          <>
+            <ul className="lm-drawer__list" style={{ listStyle: 'none', margin: 0 }}>
+              {cart.map((item) => {
+                const vid = item.selectedVariant?.uuid;
+                return (
+                  <li key={`${item.uuid}-${vid ?? 'base'}`} className="lm-line">
+                    <div className="lm-frame lm-frame--contain"><ProductImage src={item.image} alt={item.name} /></div>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '.5rem' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <h3 className="lm-line__name">{item.name}</h3>
+                          {item.selectedVariant && <p className="lm-line__var">{item.selectedVariant.variant_name}</p>}
+                        </div>
+                        <button className="lm-icon-btn" style={{ width: 36, height: 36, marginTop: -6 }} aria-label={`Quitar ${item.name}`} onClick={() => removeFromCart(item.uuid, vid)}>
+                          <Trash2 size={16} />
+                        </button>
                       </div>
-
-                      {/* Info */}
-                      <div className="flex-1 flex flex-col justify-between">
-                        
-                        <div className="flex justify-between items-start">
-                          <div className="text-left">
-                            <h3 className="font-bold text-sm text-gray-900 line-clamp-1 leading-tight">
-                              {item.name}
-                            </h3>
-
-                            {/* Variante */}
-                            {item.selectedVariant && (
-                              <div className="mt-1">
-                                <span className="text-[9px] font-black bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded uppercase">
-                                  {item.selectedVariant.variant_name}
-                                </span>
-                              </div>
-                            )}
-
-                            <p className="text-[10px] font-black text-gray-400 uppercase mt-1">
-                              {item.currency}
-                            </p>
-                          </div>
-
-                          <button 
-                            onClick={() =>
-                              removeFromCart(
-                                item.uuid,
-                                item.selectedVariant?.uuid
-                              )
-                            }
-                            className="text-gray-300 hover:text-red-500 transition p-1"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                      <div className="lm-line__row">
+                        <div className="lm-qty lm-qty--sm" role="group" aria-label={`Cantidad de ${item.name}`}>
+                          <button aria-label="Quitar una pieza" disabled={item.quantity <= 1} onClick={() => updateQuantity(item.uuid, -1, vid)}><Minus size={14} /></button>
+                          <span className="lm-num">{item.quantity}</span>
+                          <button aria-label="Agregar una pieza" onClick={() => updateQuantity(item.uuid, 1, vid)}><Plus size={14} /></button>
                         </div>
-
-                        {/* Cantidad y precio */}
-                        <div className="flex justify-between items-end mt-2">
-                          <div className="flex items-center bg-gray-50 rounded-xl border border-gray-100 p-1">
-                            <button 
-                              onClick={() =>
-                                updateQuantity(
-                                  item.uuid,
-                                  -1,
-                                  item.selectedVariant?.uuid
-                                )
-                              }
-                              className="p-1.5 hover:bg-white rounded-lg transition text-black"
-                            >
-                              <Minus size={12} />
-                            </button>
-
-                            <span className="w-8 text-center text-xs font-black text-black">
-                              {item.quantity}
-                            </span>
-
-                            <button 
-                              onClick={() =>
-                                updateQuantity(
-                                  item.uuid,
-                                  1,
-                                  item.selectedVariant?.uuid
-                                )
-                              }
-                              className="p-1.5 hover:bg-white rounded-lg transition text-black"
-                            >
-                              <Plus size={12} />
-                            </button>
-                          </div>
-
-                          <p className="font-black text-sm text-black">
-                            ${((item.price * item.quantity) / 100).toFixed(2)}
-                          </p>
-                        </div>
-
+                        <strong className="lm-num">{money(item.price * item.quantity, item.currency)}</strong>
                       </div>
                     </div>
-                  ))}
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="lm-drawer__foot">
+              {threshold > 0 && (
+                <div className={`lm-progress ${missing === 0 ? 'lm-progress--done' : ''}`}>
+                  <span style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
+                    <Truck size={16} aria-hidden="true" />
+                    {missing === 0
+                      ? <b className="lm-ok">Tu envío es gratis</b>
+                      : <>Te faltan <b className="lm-num">{money(missing, cartCurrency)}</b> para envío gratis</>}
+                  </span>
+                  <div className="lm-progress__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label="Progreso hacia el envío gratis"><i style={{ width: `${progress}%` }} /></div>
                 </div>
               )}
-            </div>
-
-            {/* FOOTER */}
-            <div className="border-t px-6 py-8 bg-gray-50 space-y-6">
-              <div className="space-y-3">
-                
-                <div className="flex justify-between text-gray-400 text-xs font-black uppercase tracking-widest">
-                  <span>Subtotal</span>
-                  <span>
-                    ${(cartTotal / 100).toFixed(2)} {cartCurrency.toUpperCase()}
-                  </span>
-                </div>
-
-                <div className="flex justify-between text-black text-3xl font-black italic tracking-tighter">
-                  <span>TOTAL</span>
-                  <span>
-                    ${(cartTotal / 100).toFixed(2)} {cartCurrency.toUpperCase()}
-                  </span>
-                </div>
-
-                <div className="bg-white/50 p-3 rounded-xl border border-dashed border-gray-200">
-                  <p className="text-[10px] text-gray-500 font-bold uppercase leading-tight text-center">
-                    {STORE_CONFIG.text.shippingNote}
-                  </p>
-                </div>
+              <div className="lm-row lm-row--total">
+                <span>Subtotal</span>
+                <span className="lm-num">{money(cartTotal, cartCurrency)}</span>
               </div>
-
-              <button
-                disabled={cart.length === 0}
-                onClick={handleCheckout}
-                className={`w-full py-5 rounded-2xl font-black flex items-center justify-center gap-3 transition shadow-xl ${
-                  cart.length === 0 
-                    ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none' 
-                    : 'text-white active:scale-95 shadow-red-200'
-                }`}
-                style={{ 
-                  backgroundColor: cart.length === 0 
-                    ? '' 
-                    : STORE_CONFIG.theme.colors.accent 
-                }}
-              >
-                PAGAR PEDIDO
-                <ArrowRight size={20} />
-              </button>
-
+              <p className="lm-hint" style={{ margin: 0 }}>El envío se calcula en el siguiente paso.</p>
+              <button className="lm-btn lm-btn--block" onClick={checkout}>Continuar al pago</button>
             </div>
-
-          </div>
-        </div>
+          </>
+        )}
       </div>
     </div>
   );

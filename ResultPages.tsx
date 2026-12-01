@@ -1,20 +1,41 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { Check, X } from 'lucide-react';
+import { useCart } from './CartContext';
+import './shop.css';
 
-export const SuccessPage = () => (
-  localStorage.removeItem('mt_cart'),
-  <div className="min-h-screen flex flex-col items-center justify-center text-center p-4">
-    <div className="text-6xl mb-4">🎉</div>
-    <h1 className="text-4xl font-bold mb-2">¡Pago Exitoso!</h1>
-    <p className="text-gray-600 mb-8">Gracias por tu compra. Te hemos enviado un correo.</p>
-    <Link to="/store" className="bg-black text-white px-6 py-3 rounded font-bold">Volver a la Tienda</Link>
-  </div>
-);
+/** Pago aprobado: se vacía el carrito (con la misma llave que usa CartContext) y se dice qué sigue. */
+export const SuccessPage = () => {
+  const { clearCart } = useCart();
+  // Antes borraba 'mt_cart', una llave que no existe: el carrito nunca se vaciaba tras pagar.
+  useEffect(() => { clearCart(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
+  return (
+    <div className="lm-shop">
+      <div className="lm-result">
+        <span className="lm-result__icon lm-result__icon--ok"><Check size={30} aria-hidden="true" /></span>
+        <h1>¡Gracias por tu compra!</h1>
+        <p>Tu pago fue aprobado. Te enviamos la confirmación por correo; revisa también tu carpeta de spam. Si algo no llega en unos minutos, escríbenos.</p>
+        <div className="lm-result__actions">
+          <Link to="/store" className="lm-btn">Seguir en la tienda</Link>
+          <Link to="/" className="lm-btn lm-btn--ghost">Volver al inicio</Link>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** Pago no completado: el carrito se conserva para reintentar. */
 export const ErrorPage = () => (
-  <div className="min-h-screen flex flex-col items-center justify-center text-center p-4">
-    <div className="text-6xl mb-4">💔</div>
-    <h1 className="text-4xl font-bold mb-2">Algo salió mal</h1>
-    <p className="text-gray-600 mb-8">El pago no pudo procesarse. Intenta de nuevo.</p>
-    <Link to="/checkout" className="bg-red-600 text-white px-6 py-3 rounded font-bold">Intentar de nuevo</Link>
+  <div className="lm-shop">
+    <div className="lm-result">
+      <span className="lm-result__icon"><X size={30} aria-hidden="true" /></span>
+      <h1>No se completó el pago</h1>
+      <p>No te cobramos nada. Tu carrito sigue guardado: puedes intentar de nuevo o usar otra tarjeta.</p>
+      <div className="lm-result__actions">
+        <Link to="/checkout" className="lm-btn">Intentar de nuevo</Link>
+        <Link to="/store" className="lm-btn lm-btn--ghost">Volver a la tienda</Link>
+      </div>
+    </div>
   </div>
 );

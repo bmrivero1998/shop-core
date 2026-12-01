@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { STORE_CONFIG } from '../../config';
-import { AlertTriangle, CreditCard, Loader2, Lock } from 'lucide-react';
+import { AlertTriangle, Loader2, Lock } from 'lucide-react';
+import { money } from '../../utils/format';
 
 const stripePromise = STORE_CONFIG.STRIPE_ACCOUNT_ID 
   ? loadStripe(STORE_CONFIG.STRIPE_PUBLIC_KEY, { stripeAccount: STORE_CONFIG.STRIPE_ACCOUNT_ID })
@@ -31,7 +32,7 @@ const StripeFormInner = ({ customerData, finalTotal, cartCurrency }: StripeFormI
       const { error } = await stripe.confirmPayment({
         elements,
         confirmParams: {
-          return_url: `${window.location.origin}/checkout/success`, 
+          return_url: `${window.location.origin}/success`, 
           payment_method_data: {
             billing_details: {
               name: customerData.name,
@@ -64,55 +65,26 @@ const StripeFormInner = ({ customerData, finalTotal, cartCurrency }: StripeFormI
     }
   };
 
-  const formatCurrency = (amount: number, currency: string) => {
-    return new Intl.NumberFormat('es-MX', {
-      style: 'currency',
-      currency: currency,
-    }).format(amount / 100);
-  };
-
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="flex items-center gap-2 px-1">
-        <CreditCard size={16} />
-        <h3 className="font-black text-sm uppercase tracking-tight">Tarjeta de Crédito / Débito</h3>
-      </div>
-      <div className="border p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition-shadow">
-        <PaymentElement id="payment-element" options={{ layout: 'tabs' }} />
-      </div>
+    <form onSubmit={handleSubmit} noValidate>
+      <PaymentElement id="payment-element" options={{ layout: 'tabs' }} />
 
       {message && (
-        <div className="bg-red-50 border border-red-100 p-4 rounded-xl flex gap-3 text-red-600 animate-in fade-in">
-          <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-          <p className="text-xs font-bold leading-relaxed">{message}</p>
+        <div className="lm-alert lm-alert--error" role="alert" style={{ marginTop: '1rem' }}>
+          <AlertTriangle size={18} aria-hidden="true" />
+          <span>{message}</span>
         </div>
       )}
 
-      <button 
-        disabled={isProcessing || !stripe || !elements}
-        className="w-full bg-black text-white py-4 rounded-xl font-black hover:bg-gray-800 disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-3 active:scale-[0.98]"
-      >
+      <button type="submit" className="lm-btn lm-btn--block" style={{ marginTop: '1.25rem' }} disabled={isProcessing || !stripe || !elements}>
         {isProcessing ? (
-          <>
-            <Loader2 className="animate-spin" size={20} />
-            PROCESANDO PAGO...
-          </>
+          <><Loader2 className="animate-spin" size={18} aria-hidden="true" /> Procesando tu pago…</>
         ) : (
-          <>
-            <Lock size={18} />
-            PAGAR {formatCurrency(finalTotal, cartCurrency)}
-          </>
+          <><Lock size={16} aria-hidden="true" /> Pagar {money(finalTotal, cartCurrency)}</>
         )}
       </button>
 
-      <div className="text-center mt-4">
-        <div className="flex items-center justify-center gap-2 text-gray-300">
-            <Lock size={10} />
-            <span className="text-[9px] font-black uppercase tracking-widest">
-            Pagos procesados de forma segura por Stripe
-            </span>
-        </div>
-      </div>
+      <p className="lm-secure"><Lock size={12} aria-hidden="true" /> Pago procesado de forma segura por Stripe</p>
     </form>
   );
 };
@@ -131,15 +103,20 @@ export const StripeForm = ({ clientSecret, customerData, finalTotal, cartCurrenc
       stripe={stripePromise} 
       options={{ 
         clientSecret,
+        locale: 'es',
         appearance: {
-          theme: 'stripe',
-          variables: { 
-            colorPrimary: '#000000', 
-            borderRadius: '12px',
-            fontFamily: 'Inter, system-ui, sans-serif',
-            fontSizeBase: '14px'
-          }
-        }
+          theme: 'night',
+          variables: {
+            colorPrimary: '#d4af37',
+            colorBackground: '#0b0720',
+            colorText: '#f8f6f2',
+            colorTextSecondary: '#cfc7b0',
+            colorDanger: '#ff8a80',
+            borderRadius: '10px',
+            fontFamily: 'Raleway, system-ui, sans-serif',
+            fontSizeBase: '16px',
+          },
+        },
       }}
     >
       <StripeFormInner 

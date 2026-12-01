@@ -37,6 +37,10 @@ export const useCheckout = () => {
   
   const [isShippingAvailable, setIsShippingAvailable] = useState<boolean>(true);
   const [shippingSameAsBilling, setShippingSameAsBilling] = useState(true);
+
+  // Seguro de envío opcional: se elige ANTES de pasar al pago, porque el pago
+  // (y el pedido) se crean al entrar a ese paso con el monto ya definitivo.
+  const [insuranceOptIn, setInsuranceOptIn] = useState(false);
   
   // 2. PAÍS SELECCIONADO
   const [selectedCountry, setSelectedCountry] = useState<string>('');
@@ -231,6 +235,8 @@ export const useCheckout = () => {
     isShippingAvailable,
     customerData,
     shippingSameAsBilling,
+    insuranceOptIn,
+    setInsuranceOptIn,
     colonias,
     isLoadingColonias,
 
