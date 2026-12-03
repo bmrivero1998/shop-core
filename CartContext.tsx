@@ -13,6 +13,8 @@ export interface CartItem {
   quantity: number;
   sku?: string;
   category_id?: string;
+  /** Peso por pieza en gramos (para tarifas de envío por peso y paqueterías). */
+  weight_grams?: number | null;
   selectedVariant?: {
   uuid: string;
   variant_name: string;
@@ -31,6 +33,8 @@ interface CartContextType {
   quantity?: number;
   sku?: string;
   category_id?: string;
+  /** Peso por pieza en gramos (para tarifas de envío por peso y paqueterías). */
+  weight_grams?: number | null;
   selectedVariant?: {
     uuid: string;
     variant_name: string;
@@ -56,28 +60,23 @@ type ToastState = { show: boolean; message: string; type: 'success' | 'error' };
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [cartCurrency, setCartCurrency] = useState<string>('mxn');
+  // El carrito se lee de localStorage al crear el estado (no en un efecto):
+  // así el efecto de guardado nunca pisa el carrito guardado con [] al montar.
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem('metritrak_cart') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.error("Error al recuperar el carrito:", e);
+      return [];
+    }
+  });
+  const [cartCurrency, setCartCurrency] = useState<string>(() => cart[0]?.currency || 'mxn');
   const [isOpen, setIsOpen] = useState(false);
   const [toast, setToast] = useState<ToastState>({ show: false, message: '', type: 'success' });
 
-  // 1. Cargar carrito de localStorage al iniciar
-  useEffect(() => {
-    const savedCart = localStorage.getItem('metritrak_cart');
-    if (savedCart) {
-      try {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          setCart(parsed);
-          if (parsed.length > 0) setCartCurrency(parsed[0].currency);
-        }
-      } catch (e) {
-        console.error("Error al recuperar el carrito:", e);
-      }
-    }
-  }, []);
-
-  // 2. Guardar en localStorage ante cambios
+  // Guardar en localStorage ante cambios
   useEffect(() => {
     localStorage.setItem('metritrak_cart', JSON.stringify(cart));
     if (cart.length > 0) {
@@ -129,6 +128,7 @@ const addToCart = (product: any) => {
         quantity: qtyToAdd,
         sku: product.sku,
         category_id: product.category_id,
+        weight_grams: product.weight_grams ?? null,
         selectedVariant: variant
           ? {
               uuid: variant.uuid,
@@ -204,7 +204,7 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
       >
         <div className={`flex items-center gap-3 px-6 py-3 rounded-2xl shadow-2xl border ${
           toast.type === 'error' 
-            ? 'bg-red-50 border-red-200 text-red-700' 
+            ? 'bg-(--shop-danger)/10 border-(--shop-danger)/30 text-(--shop-danger)' 
             : 'bg-zinc-900 border-zinc-800 text-white'
         }`}>
           {toast.type === 'error' ? <AlertCircle size={20} /> : <CheckCircle2 size={20} className="text-emerald-400" />}

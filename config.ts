@@ -77,15 +77,21 @@ export const STORE_CONFIG = {
 
   // 4. Configuración Visual (Tema)
   theme: {
+    // Tienda oscura a juego con el sitio de Khiem Doh. Superficies, líneas y
+    // textos secundarios se derivan solos de background + text (ver theme.ts).
     colors: {
-      primary: '#ececec',
-      accent: '#e40606',
-      background: '#ffffff',
-      text: '#000000'
+      primary: '#241a34',
+      accent: '#8a4fc9',
+      background: '#0a0710',
+      text: '#f2ece1',
+      surface: '#140e1f',
+      onAccent: '#ffffff',
     },
     ui: {
-      borderRadius: '12px', // Un poco más redondeado para look moderno
-      fontFamily: "'Inter', sans-serif"
+      mode: 'dark' as const,
+      borderRadius: '14px',
+      fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+      headingFont: "'Cinzel', 'Almendra', serif",
     }
   },
 

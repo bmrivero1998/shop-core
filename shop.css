@@ -37,3 +37,43 @@
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
 }
+
+/*
+ * Base de la tienda. El sitio que la monta envuelve sus rutas en
+ * `.shop-core-container`; aquí se fijan fondo, texto, tipografía y el esquema
+ * de color (para que los controles nativos — selects, autocompletado,
+ * scrollbars — también salgan en claro u oscuro según el tema).
+ * Va en @layer base para que cualquier utilidad de Tailwind lo pueda ajustar.
+ */
+@layer base {
+.shop-core-container {
+  color-scheme: var(--shop-scheme, light);
+  background-color: var(--shop-bg);
+  color: var(--shop-text);
+  font-family: var(--shop-font);
+}
+.shop-core-container input,
+.shop-core-container select,
+.shop-core-container textarea {
+  color: var(--shop-text);
+}
+.shop-core-container select option {
+  background-color: var(--shop-surface);
+  color: var(--shop-text);
+}
+.shop-core-container ::placeholder {
+  color: var(--shop-subtle);
+  opacity: 1;
+}
+.shop-core-container input:-webkit-autofill {
+  -webkit-text-fill-color: var(--shop-text);
+  box-shadow: 0 0 0 1000px var(--shop-surface) inset;
+}
+}
+
+@layer base {
+  .shop-core-container :is(h1, h2, h3) {
+    font-family: var(--shop-heading-font);
+    letter-spacing: 0.01em;
+  }
+}

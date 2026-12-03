@@ -51,7 +51,7 @@ export const MercadoPagoForm: React.FC<MercadoPagoFormProps> = ({ preferenceId }
         }}
       />
 
-      <div className="flex items-center justify-center gap-2 text-gray-400 mt-2">
+      <div className="flex items-center justify-center gap-2 text-(--shop-subtle) mt-2">
         <Lock size={12} />
         <span className="text-[10px] font-black uppercase tracking-widest">
           Pagos 100% seguros por Mercado Pago

@@ -1,113 +1,109 @@
 import React from 'react';
+import { ChevronDown, Package, Truck } from 'lucide-react';
 import { STORE_CONFIG } from '../../config';
-import { Package, ShoppingBag, Truck } from 'lucide-react';
-import { calculateShipping as calculateShippingRule } from '../../utils/shipping';
+import type { ProjectConfig } from '../../interfaces/config.interface';
+import type { useShippingSelection } from '../../hooks/useShippingSelection';
+import { computeCheckoutTotals } from '../../utils/checkoutTotals';
+import { money } from '../../utils/money';
 
 interface OrderSummaryProps {
   cart: any[];
-  total: number;
   currency: string;
-  dbConfig?: any; // Configuración que viene de la base de datos
-  selectedCountry?: string; // País que eligió el usuario en el paso 1
+  dbConfig?: ProjectConfig | null;
+  /** País de destino; sin él el envío se muestra como "se calcula con tu dirección". */
+  destinationCountry?: string;
+  selection?: ReturnType<typeof useShippingSelection>;
+  insuranceOptIn?: boolean;
+  /** En móvil se muestra plegado (una barra con el total) para no empujar el formulario. */
+  collapsibleOnMobile?: boolean;
 }
 
-export const OrderSummary: React.FC<OrderSummaryProps> = ({ 
-  cart, 
-  total, 
-  currency,
-  dbConfig,
-  selectedCountry
-}) => {
-  // LÓGICA DE ENVÍO DINÁMICA
-  const calculateShipping = () => {
-    // Si es un servicio (Digital/Presencial) según config.ts, el envío es 0
-    if (STORE_CONFIG.businessType !== 'physical') return 0;
-    if (!dbConfig) return 0;
+/** Resumen del pedido con los MISMOS cálculos que cobra el backend. */
+export const OrderSummary: React.FC<OrderSummaryProps> = ({ cart, currency, dbConfig, destinationCountry, selection, insuranceOptIn, collapsibleOnMobile }) => {
+  const isPhysical = STORE_CONFIG.businessType === 'physical';
+  const subtotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0);
+  const useOptions = !!selection?.useOptions;
+  const t = computeCheckoutTotals({
+    subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn,
+    ...(useOptions ? { destination: selection!.destination, selectedOption: selection!.selected, weightGrams: selection!.weightGrams } : {}),
+  });
+  const shippingKnown = isPhysical && (useOptions ? t.shippingReady : !!destinationCountry);
 
-    return calculateShippingRule(total, dbConfig, selectedCountry || dbConfig.origin_country || 'MX').shippingCost;
-  };
-
-  const shippingCost = calculateShipping();
-  const finalTotal = total + shippingCost;
-  const isFreeShipping = STORE_CONFIG.businessType === 'physical' && dbConfig && shippingCost === 0 && total > 0;
-
-  return (
-    <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm mb-6 text-left">
-      <div className="flex items-center gap-2 mb-6 border-b pb-4">
-        <Package className="text-gray-400" size={20} />
-        <h3 className="text-lg font-black uppercase tracking-tighter">Resumen del pedido</h3>
-      </div>
-
-      <div className="space-y-4 max-h-[35vh] overflow-y-auto pr-2 scrollbar-hide">
+  const itemCount = cart.reduce((acc, i) => acc + i.quantity, 0);
+  const body = (
+    <>
+      <ul className="max-h-[40vh] space-y-3 overflow-y-auto pr-1">
         {cart.map((item: any) => (
-          <div key={item.uuid + JSON.stringify(item.selectedVariants)} className="flex justify-between items-start">
-            <div className="flex gap-3">
-              <div className="w-12 h-12 bg-gray-50 rounded-xl overflow-hidden border flex-shrink-0">
-                <img 
-                  src={item.image || 'https://via.placeholder.com/100'} 
-                  alt={item.name} 
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div>
-                <p className="font-bold text-sm text-gray-900 line-clamp-1">{item.name}</p>
-                <div className="flex flex-col gap-0.5">
-                    <p className="text-[9px] font-black text-gray-400 uppercase">Cantidad: {item.quantity}</p>
-                    {item.selectedVariants && Object.entries(item.selectedVariants).map(([key, val]) => (
-                        <p key={key} className="text-[9px] font-bold text-blue-500 uppercase">{key}: {String(val)}</p>
-                    ))}
-                </div>
-              </div>
+          <li key={item.uuid + (item.selectedVariant?.uuid ?? '')} className="flex items-center gap-3">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-[calc(var(--shop-radius)*0.6)] bg-(--shop-surface-2)">
+              {item.image ? <img src={item.image} alt="" className="h-full w-full object-cover" /> : <Package size={20} className="m-auto mt-4 text-(--shop-muted)" />}
             </div>
-            <p className="font-bold text-sm text-gray-900">
-              ${((item.price * item.quantity) / 100).toFixed(2)}
-            </p>
-          </div>
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-sm font-semibold text-(--shop-text)">{item.name}</p>
+              <p className="text-xs text-(--shop-muted)">
+                {item.selectedVariant?.variant_name ? `${item.selectedVariant.variant_name} · ` : ''}Cantidad: {item.quantity}
+              </p>
+            </div>
+            <p className="text-sm font-semibold tabular-nums text-(--shop-text)">{money(item.price * item.quantity, currency)}</p>
+          </li>
         ))}
-      </div>
+      </ul>
 
-      <div className="mt-6 pt-6 border-t border-dashed border-gray-200 space-y-3">
-        {/* Subtotal */}
-        <div className="flex justify-between items-center">
-          <span className="text-gray-400 text-sm font-bold">Subtotal</span>
-          <span className="font-bold text-gray-900">${(total / 100).toFixed(2)}</span>
-        </div>
-        
-        {/* Envío Dinámico (Solo se muestra si es producto físico) */}
-        {STORE_CONFIG.businessType === 'physical' && (
-          <div className="flex justify-between items-center">
-            <span className="text-gray-400 text-sm font-bold flex items-center gap-1">
-              <Truck size={14} /> Envío
-            </span>
-            <span className={`font-bold ${isFreeShipping ? 'text-green-600' : 'text-gray-900'}`}>
-              {isFreeShipping ? 'GRATIS' : `$${(shippingCost / 100).toFixed(2)}`}
-            </span>
+      <dl className="mt-5 space-y-2 border-t border-dashed border-(--shop-line) pt-4 text-sm">
+        <div className="flex justify-between"><dt className="text-(--shop-muted)">Subtotal</dt><dd className="tabular-nums text-(--shop-text)">{money(subtotal, currency)}</dd></div>
+        {isPhysical && (
+          <div className="flex justify-between gap-4">
+            <dt className="flex items-center gap-1.5 text-(--shop-muted)"><Truck size={14} /> {t.shippingOption?.label || 'Envío'}</dt>
+            <dd className="text-right tabular-nums text-(--shop-text)">
+              {!shippingKnown
+                ? <span className="text-(--shop-muted)">{useOptions ? 'Elige tu envío' : 'Con tu dirección'}</span>
+                : t.shippingCost === 0 ? <span className="font-semibold text-(--shop-ok)">Gratis</span> : money(t.shippingCost, currency)}
+            </dd>
           </div>
         )}
-        
-        {/* Total Final */}
-        <div className="flex justify-between items-center pt-2">
-          <span className="text-gray-900 text-xl font-black italic tracking-tighter">TOTAL</span>
-          <div className="text-right">
-            <span className="text-2xl font-black text-black">
-              ${(finalTotal / 100).toFixed(2)}
-            </span>
-            <span className="text-xs font-black text-gray-400 ml-1 uppercase">
-              {currency}
-            </span>
-          </div>
+        {t.insuranceCost > 0 && (
+          <div className="flex justify-between"><dt className="text-(--shop-muted)">Seguro de envío</dt><dd className="tabular-nums text-(--shop-text)">{money(t.insuranceCost, currency)}</dd></div>
+        )}
+        <div className="flex items-baseline justify-between border-t border-(--shop-line) pt-3">
+          <dt className="font-bold text-(--shop-text)">Total</dt>
+          <dd className="text-xl font-bold tabular-nums text-(--shop-text)">{money(t.total, currency)}</dd>
         </div>
-      </div>
+      </dl>
 
-      {/* Nota de pie dinámica */}
-      <div className="mt-6 p-4 bg-gray-50 rounded-2xl flex gap-3">
-        {STORE_CONFIG.businessType === 'physical' ? <Truck className="text-gray-400 shrink-0" size={18} /> : <ShoppingBag className="text-gray-400 shrink-0" size={18} />}
-        <p className="text-[10px] text-gray-500 leading-relaxed font-medium">
-          {STORE_CONFIG.businessType === 'physical' 
-            ? (STORE_CONFIG.text.shippingNote || "Los tiempos de entrega pueden variar según tu ubicación.")
-            : "Este es un servicio digital/presencial. No se requiere envío físico."}
-        </p>
-      </div>
-    </div>
+      {isPhysical && STORE_CONFIG.text?.shippingNote && (
+        <p className="mt-4 text-xs leading-relaxed text-(--shop-muted)">{STORE_CONFIG.text.shippingNote}</p>
+      )}
+    </>
+  );
+
+  const card = 'rounded-(--shop-radius) border border-(--shop-line) bg-(--shop-surface) text-left';
+  const title = (
+    <h3 className="flex items-center gap-2 text-base font-bold text-(--shop-text)">
+      <Package size={18} className="text-(--shop-accent)" /> Tu pedido
+    </h3>
+  );
+
+  return (
+    <>
+      {collapsibleOnMobile && (
+        <details className={`group lg:hidden ${card}`}>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2 text-sm font-semibold text-(--shop-text)">
+              <Package size={18} className="text-(--shop-accent)" />
+              Tu pedido <span className="font-normal text-(--shop-muted)">· {itemCount} {itemCount === 1 ? 'artículo' : 'artículos'}</span>
+            </span>
+            <span className="flex items-center gap-2 text-base font-bold tabular-nums text-(--shop-text)">
+              {money(t.total, currency)}
+              <ChevronDown size={16} className="text-(--shop-muted) transition-transform group-open:rotate-180" />
+            </span>
+          </summary>
+          <div className="border-t border-(--shop-line) px-4 pb-4 pt-4">{body}</div>
+        </details>
+      )}
+      <aside aria-label="Resumen del pedido" className={`${collapsibleOnMobile ? 'hidden lg:block' : ''} p-5 ${card}`}>
+        <div className="mb-4">{title}</div>
+        {body}
+      </aside>
+    </>
   );
 };
