@@ -10,7 +10,7 @@ export const EmptyCart: React.FC = () => {
         <h2 className="text-2xl font-bold mb-4">Tu carrito está vacío</h2>
         <button 
           onClick={() => navigate('/store')}
-          className="bg-black text-white px-6 py-3 rounded-lg hover:bg-gray-800"
+          className="bg-(--shop-ink) text-(--shop-on-ink) px-6 py-3 rounded-lg hover:bg-(--shop-ink)/85"
         >
           Volver a la tienda
         </button>

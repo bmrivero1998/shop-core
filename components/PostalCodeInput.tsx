@@ -93,7 +93,7 @@ export const PostalCodeInput: React.FC<PostalCodeInputProps> = ({
     <div ref={containerRef} className={`relative ${className}`}>
       <div className="relative group">
         <MapPin 
-          className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${error ? 'text-red-400' : 'text-gray-400 group-focus-within:text-black'}`} 
+          className={`absolute left-4 top-1/2 -translate-y-1/2 transition-colors ${error ? 'text-(--shop-danger)' : 'text-(--shop-subtle) group-focus-within:text-(--shop-text)'}`} 
           size={18} 
         />
         
@@ -102,27 +102,27 @@ export const PostalCodeInput: React.FC<PostalCodeInputProps> = ({
           value={value}
           onChange={(e) => onChange(e.target.value.replace(/[^0-9a-zA-Z]/g, '').toUpperCase())}
           disabled={disabled}
-          className={`w-full pl-12 pr-12 py-4 bg-gray-50 border-2 rounded-2xl font-bold transition-all outline-none
-            ${error ? 'border-red-200 bg-red-50 text-red-600' : 'border-transparent focus:bg-white focus:border-black text-gray-900'}
+          className={`w-full pl-12 pr-12 py-4 bg-(--shop-surface-2) border-2 rounded-2xl font-bold transition-all outline-none
+            ${error ? 'border-(--shop-danger)/30 bg-(--shop-danger)/10 text-(--shop-danger)' : 'border-transparent focus:bg-(--shop-surface) focus:border-(--shop-ink) text-(--shop-text)'}
             ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
           placeholder="Código Postal"
         />
         
         <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center">
           {isLoading ? (
-            <Loader2 className="animate-spin text-black" size={18} />
+            <Loader2 className="animate-spin text-(--shop-text)" size={18} />
           ) : error ? (
-            <XCircle className="text-red-400" size={18} />
+            <XCircle className="text-(--shop-danger)" size={18} />
           ) : (
-            <Search className="text-gray-300" size={18} />
+            <Search className="text-(--shop-subtle)" size={18} />
           )}
         </div>
       </div>
 
       {/* DROPDOWN DE SUGERENCIAS ESTILO METRITRAK */}
       {showSuggestions && suggestions.length > 0 && (
-        <div className="absolute z-[60] mt-2 w-full bg-white border border-gray-100 rounded-2xl shadow-2xl overflow-hidden animate-[shop-fade-in-down_0.2s_ease-out]">
-          <div className="p-2 bg-gray-50 border-b text-[10px] font-black uppercase tracking-widest text-gray-400">
+        <div className="absolute z-[60] mt-2 w-full bg-(--shop-surface) border border-(--shop-line) rounded-2xl shadow-2xl overflow-hidden animate-[shop-fade-in-down_0.2s_ease-out]">
+          <div className="p-2 bg-(--shop-surface-2) border-b text-[10px] font-black uppercase tracking-widest text-(--shop-subtle)">
             Resultados encontrados
           </div>
           <div className="max-h-60 overflow-y-auto">
@@ -134,7 +134,7 @@ export const PostalCodeInput: React.FC<PostalCodeInputProps> = ({
                   onAddressSelect?.(s);
                   setShowSuggestions(false);
                 }}
-                className="w-full text-left p-4 hover:bg-black hover:text-white transition-all group border-b last:border-b-0"
+                className="w-full text-left p-4 hover:bg-(--shop-ink) hover:text-(--shop-on-ink) transition-all group border-b last:border-b-0"
               >
                 <p className="font-black text-sm uppercase leading-tight">{s.neighborhood}</p>
                 <p className="text-[10px] font-bold opacity-60 group-hover:opacity-100 uppercase mt-1">

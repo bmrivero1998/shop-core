@@ -3,6 +3,9 @@ import axios from 'axios';
 import { useCart } from './CartContext';
 import { STORE_CONFIG } from './config';
 import { useCheckout } from './hooks/useCheckout';
+import { useCarrierQuotes } from './hooks/useCarrierQuotes';
+import { useShippingSelection } from './hooks/useShippingSelection';
+import { isInsuranceOffered } from './utils/checkoutTotals';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -14,23 +17,19 @@ import { PaymentStep } from './components/Checkout/PaymentStep';
 import { Loader2, AlertCircle } from 'lucide-react';
 
 
-export interface ProjectConfig {
+import type { ProjectConfig as ShopProjectConfig } from './interfaces/config.interface';
+
+export interface ProjectConfig extends ShopProjectConfig {
   project_uuid: string;
-  base_currency: string;
-  shipping_local_cost: number;
-  shipping_intl_cost: number;
-  free_shipping_threshold: number;
-  support_email: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
-  origin_country: string;
 }
 
 export const CheckoutPage = () => {
   const { cart, cartCurrency } = useCart();
   const checkout = useCheckout();
-  const { step, customerData, setLoading, selectedCountry } = checkout;
+  const { step, setStep, customerData, setLoading, selectedCountry, insuranceOptIn } = checkout;
 
   const [dbConfig, setDbConfig] = useState<ProjectConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
@@ -41,6 +40,12 @@ export const CheckoutPage = () => {
   const [apiError, setApiError] = useState('');
 
   const intentCreatedRef = useRef(false);
+
+  // Envío: UNA sola cotización por checkout (cada una llama a la paquetería) y una sola fuente
+  // de la opción elegida, que comparten el paso de datos, el resumen y el pago.
+  const quotes = useCarrierQuotes(checkout, dbConfig);
+  const sel = useShippingSelection(checkout, dbConfig, quotes);
+  const physical = STORE_CONFIG.businessType === 'physical';
 
   // ✅ Hook 1: Carga de configuración del proyecto
   useEffect(() => {
@@ -92,6 +97,12 @@ export const CheckoutPage = () => {
           success_url: `${window.location.origin}/success`,
           failure_url: `${window.location.origin}/error`,
           locale: STORE_CONFIG.locale || 'es-MX',
+          // Solo `true` cuenta en el backend, y solo si el proyecto ofrece el seguro.
+          insurance: physical && isInsuranceOffered(dbConfig) && insuranceOptIn && !sel.wantsPickup,
+          // Zonas / paquetería / recoger en tienda: el backend recalcula el costo con este id.
+          ...(sel.useOptions && sel.selected ? { shipping_option_id: sel.selected.id } : {}),
+          // Paquetería: token firmado de la cotización (ata precio, CP y carrito).
+          ...(quotes.enabled && !sel.wantsPickup && quotes.token ? { shipping_quote_token: quotes.token } : {}),
         };
 
         // Stripe vive en /v1/payments; PayPal y Mercado Pago solo existen en /v2/payments/:provider
@@ -134,8 +145,20 @@ export const CheckoutPage = () => {
     customerData,
     selectedCountry,
     paymentData,
+    insuranceOptIn,
+    sel.selected?.id,
+    sel.wantsPickup,
+    quotes.token,
     setLoading,
   ]);
+
+  // Si el comprador regresa a cambiar datos, el cobro anterior ya no vale (otro envío u otro total).
+  useEffect(() => {
+    if (step !== 'payment') {
+      setPaymentData(null);
+      intentCreatedRef.current = false;
+    }
+  }, [step]);
 
   if (configLoading) {
     return (
@@ -165,12 +188,12 @@ export const CheckoutPage = () => {
       case 'country':
         return <CountryStep dbConfig={dbConfig} checkout={checkout} />;
       case 'address':
-        return <AddressStep checkout={checkout} />;
+        return <AddressStep checkout={checkout} dbConfig={dbConfig} quotes={quotes} selection={sel} />;
       case 'payment':
         return (
           <>
             {apiError && (
-              <div className="max-w-lg mx-auto mb-4 p-4 bg-red-50 border border-red-100 rounded-xl flex items-center gap-3 text-red-600">
+              <div className="max-w-lg mx-auto mb-4 p-4 bg-(--shop-danger)/10 border border-(--shop-danger)/30 rounded-xl flex items-center gap-3 text-(--shop-danger)">
                 <AlertCircle size={20} />
                 <p className="text-sm font-bold">{apiError}</p>
               </div>
@@ -180,6 +203,9 @@ export const CheckoutPage = () => {
               paymentData={paymentData}
               customerData={customerData}
               dbConfig={dbConfig}
+              selection={sel}
+              insuranceOptIn={insuranceOptIn && !sel.wantsPickup}
+              onEdit={() => setStep('address')}
             />
           </>
         );
@@ -190,18 +216,33 @@ export const CheckoutPage = () => {
 
   return (
     <div className="min-h-screen bg-(--shop-bg) font-(family-name:--shop-font)">
-      {/* Header con padding top */}
-      <div className="border-b sticky top-0 z-40 backdrop-blur-xl bg-(--shop-bg)/90 border-(--shop-text)/6">
-        <div className="max-w-4xl mx-auto px-4 md:px-6 py-6">
+      {/* Pasos del checkout (no fijo: en móvil le roba espacio al formulario) */}
+      <div className="border-b border-(--shop-line)">
+        <div className="max-w-4xl mx-auto px-4 md:px-6 py-2 md:py-4">
           <CheckoutProgress step={step} />
         </div>
       </div>
 
-      {/* Contenido principal con padding top adicional */}
-      <main className="max-w-4xl mx-auto px-4 md:px-6 py-8">
-        <div className="animate-[shop-fade-in-up_0.5s_ease-out]">
-          {renderStep()}
-        </div>
+      {/* Contenido: en el paso de datos, el resumen va a un lado (arriba en móvil). */}
+      <main className={`mx-auto px-4 md:px-6 py-5 md:py-8 ${step === 'address' ? 'max-w-6xl' : 'max-w-4xl'}`}>
+        {step === 'address' ? (
+          <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+            <div className="order-2 lg:order-1">{renderStep()}</div>
+            <div className="order-1 lg:order-2 lg:sticky lg:top-[calc(var(--shop-sticky-top,0px)+1.5rem)]">
+              <OrderSummary
+                cart={cart}
+                currency={dbConfig.base_currency || cartCurrency}
+                dbConfig={dbConfig}
+                destinationCountry={customerData.billing_address.country || selectedCountry || undefined}
+                selection={sel}
+                insuranceOptIn={insuranceOptIn && !sel.wantsPickup}
+                collapsibleOnMobile
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="animate-[shop-fade-in-up_0.5s_ease-out]">{renderStep()}</div>
+        )}
       </main>
     </div>
   );

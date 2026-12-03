@@ -71,7 +71,7 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
         }}
       >
         {isProcessing && (
-          <div className="flex justify-center my-4 text-gray-400">
+          <div className="flex justify-center my-4 text-(--shop-subtle)">
             <Loader2 className="animate-spin" size={24} />
           </div>
         )}
@@ -95,7 +95,7 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
         />
       </PayPalScriptProvider>
 
-      <div className="flex items-center justify-center gap-2 text-gray-400 mt-4">
+      <div className="flex items-center justify-center gap-2 text-(--shop-subtle) mt-4">
         <Lock size={12} />
         <span className="text-[10px] font-black uppercase tracking-widest">
           Protección al comprador de PayPal

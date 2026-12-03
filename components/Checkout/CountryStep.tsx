@@ -53,7 +53,7 @@ export const CountryStep = ({ checkout, dbConfig }: CountryStepProps) => {
           <select
             value={selectedCountry || ''}
             onChange={(e) => setSelectedCountry(e.target.value)}
-            className="w-full !appearance-none !bg-none bg-gray-50 !border-2 !border-transparent focus:!border-black !rounded-2xl !pl-12 !pr-10 !py-4 !font-bold !leading-normal !transition focus:!outline-none focus:!ring-0 !text-black"
+            className="w-full !appearance-none !bg-none bg-(--shop-surface-2) !border-2 !border-transparent focus:!border-(--shop-ink) !rounded-2xl !pl-12 !pr-10 !py-4 !font-bold !leading-normal !transition focus:!outline-none focus:!ring-0 !text-(--shop-text)"
           >
             <option value="" disabled>
               🌍 Selecciona tu país
@@ -68,13 +68,13 @@ export const CountryStep = ({ checkout, dbConfig }: CountryStepProps) => {
 
           {/* Icono Flecha (Derecha) - reemplaza la flecha nativa del select */}
           <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none z-10">
-            <ChevronDown size={18} className="text-gray-400" />
+            <ChevronDown size={18} className="text-(--shop-subtle)" />
           </div>
         </div>
 
         {/* MENSAJES DE ESTADO */}
         {!hasSelectedCountry && (
-          <div className="bg-gray-100 p-4 rounded-2xl text-xs font-bold text-(--shop-text)">
+          <div className="bg-(--shop-surface-2) p-4 rounded-2xl text-xs font-bold text-(--shop-text)">
             Debes seleccionar un país para continuar.
           </div>
         )}
@@ -115,7 +115,7 @@ export const CountryStep = ({ checkout, dbConfig }: CountryStepProps) => {
 
               <button
                 onClick={handleContinue}
-                className="w-full py-4 bg-black text-white font-black rounded-2xl hover:bg-gray-800 transition flex items-center justify-center gap-2 shadow-xl"
+                className="w-full py-4 bg-(--shop-ink) text-(--shop-on-ink) font-black rounded-2xl hover:bg-(--shop-ink)/85 transition flex items-center justify-center gap-2 shadow-xl"
               >
                 Continuar con la dirección <ArrowRight size={20} />
               </button>

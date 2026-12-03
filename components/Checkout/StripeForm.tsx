@@ -77,12 +77,12 @@ const StripeFormInner = ({ customerData, finalTotal, cartCurrency }: StripeFormI
         <CreditCard size={16} />
         <h3 className="font-black text-sm uppercase tracking-tight">Tarjeta de Crédito / Débito</h3>
       </div>
-      <div className="border p-4 rounded-xl bg-white shadow-sm hover:shadow-md transition-shadow">
+      <div className="border p-4 rounded-xl bg-(--shop-surface) shadow-sm hover:shadow-md transition-shadow">
         <PaymentElement id="payment-element" options={{ layout: 'tabs' }} />
       </div>
 
       {message && (
-        <div className="bg-red-50 border border-red-100 p-4 rounded-xl flex gap-3 text-red-600 animate-[shop-fade-in_0.2s_ease-out]">
+        <div className="bg-(--shop-danger)/10 border border-(--shop-danger)/30 p-4 rounded-xl flex gap-3 text-(--shop-danger) animate-[shop-fade-in_0.2s_ease-out]">
           <AlertTriangle size={18} className="shrink-0 mt-0.5" />
           <p className="text-xs font-bold leading-relaxed">{message}</p>
         </div>
@@ -90,7 +90,7 @@ const StripeFormInner = ({ customerData, finalTotal, cartCurrency }: StripeFormI
 
       <button 
         disabled={isProcessing || !stripe || !elements}
-        className="w-full bg-black text-white py-4 rounded-xl font-black hover:bg-gray-800 disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-3 active:scale-[0.98]"
+        className="w-full bg-(--shop-ink) text-(--shop-on-ink) py-4 rounded-xl font-black hover:bg-(--shop-ink)/85 disabled:opacity-70 disabled:cursor-not-allowed transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-3 active:scale-[0.98]"
       >
         {isProcessing ? (
           <>
@@ -106,7 +106,7 @@ const StripeFormInner = ({ customerData, finalTotal, cartCurrency }: StripeFormI
       </button>
 
       <div className="text-center mt-4">
-        <div className="flex items-center justify-center gap-2 text-gray-300">
+        <div className="flex items-center justify-center gap-2 text-(--shop-subtle)">
             <Lock size={10} />
             <span className="text-[9px] font-black uppercase tracking-widest">
             Pagos procesados de forma segura por Stripe

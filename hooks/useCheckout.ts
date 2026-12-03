@@ -37,6 +37,13 @@ export const useCheckout = () => {
   
   const [isShippingAvailable, setIsShippingAvailable] = useState<boolean>(true);
   const [shippingSameAsBilling, setShippingSameAsBilling] = useState(true);
+
+  // Entrega: 'ship' (a domicilio) o 'pickup' (recoger en tienda) cuando el negocio ofrece ambas,
+  // y la opción de envío elegida (tarifa de zona o paquetería). El backend recalcula el costo con ese id.
+  const [deliveryMethod, setDeliveryMethod] = useState<'ship' | 'pickup'>('ship');
+  const [shippingOptionId, setShippingOptionId] = useState<string>('');
+  // Seguro de envío opcional (solo si el negocio lo ofrece).
+  const [insuranceOptIn, setInsuranceOptIn] = useState(false);
   
   // 2. PAÍS SELECCIONADO
   const [selectedCountry, setSelectedCountry] = useState<string>('');
@@ -100,9 +107,12 @@ export const useCheckout = () => {
     window.open(`https://wa.me/${STORE_CONFIG.fullWhatsApp}?text=${encodeURIComponent(mensaje)}`, '_blank');
   };
 
-  // --- API DE CÓDIGOS POSTALES (ZIPPOPOTAM) ---
+  // --- CÓDIGOS POSTALES (catálogo de Envia vía metritrak-workers) ---
+  // Es el mismo catálogo con el que la paquetería cotiza: estado y ciudad salen de aquí,
+  // así que lo que ve el comprador es exactamente lo que se manda a cotizar.
 
   const buscarColonias = async (postalCode: string) => {
+    const country = (selectedCountry || STORE_CONFIG.location?.defaultCountry || 'MX').toUpperCase();
     if (!postalCode || postalCode.length < 4) {
       setColonias([]);
       return;
@@ -110,44 +120,36 @@ export const useCheckout = () => {
 
     setIsLoadingColonias(true);
     try {
-      // Usamos el país configurado en la tienda (ej: 'mx')
-      const countryCode = selectedCountry.toLowerCase();
-      const url = `https://api.zippopotam.us/${countryCode}/${postalCode}`;
-      
+      const url = `${STORE_CONFIG.API_URL}/shipping/geo/postal/${encodeURIComponent(country)}/${encodeURIComponent(postalCode)}`;
       const response = await fetch(url);
       if (!response.ok) throw new Error('CP no encontrado');
+      const json = await response.json();
+      const info = json?.data as { state_name: string; city: string; suburbs: string[] } | undefined;
+      if (!info) throw new Error('CP no encontrado');
 
-      const data = await response.json();
-      const coloniasList = data.places?.map((place: any) => ({
-        placeName: place['place name'],
-        state: place.state
-      })) || [];
-      
-      setColonias(coloniasList);
-      
-      // Autocompletar con la primera opción si existe
-      if (coloniasList.length > 0) {
-        const first = coloniasList[0];
-        setCustomerData(prev => ({
-          ...prev,
-          billing_address: {
-            ...prev.billing_address,
-            neighborhood: first.placeName,
-            city: first.placeName.split(',')[0], 
-            state: first.state,
-            postal_code: postalCode,
-            country:selectedCountry
-          }
-        }));
-      }
+      const list = (info.suburbs.length ? info.suburbs : [info.city]).map((placeName) => ({ placeName, state: info.state_name }));
+      setColonias(list);
 
-      // Validar si servimos a este CP
+      setCustomerData(prev => ({
+        ...prev,
+        billing_address: {
+          ...prev.billing_address,
+          // Colonia: se conserva si ya era una de la lista; si solo hay una, se elige sola.
+          neighborhood: list.some(c => c.placeName === prev.billing_address.neighborhood)
+            ? prev.billing_address.neighborhood
+            : list.length === 1 ? list[0].placeName : '',
+          city: info.city,
+          state: info.state_name,
+          postal_code: postalCode,
+          country,
+        }
+      }));
+
       setIsShippingAvailable(checkShippingAvailability(postalCode));
-      
     } catch (error) {
-      console.warn('API CP falló o no encontró datos', error);
+      console.warn('No encontramos el código postal', error);
       setColonias([]);
-      // Aún si falla la API, permitimos escribir manual PERO validamos zona
+      // Si el catálogo no responde, se permite escribir a mano; la zona se sigue validando.
       setIsShippingAvailable(checkShippingAvailability(postalCode));
     } finally {
       setIsLoadingColonias(false);
@@ -177,7 +179,6 @@ export const useCheckout = () => {
       billing_address: {
         ...prev.billing_address,
         neighborhood: colonia.placeName,
-        city: colonia.placeName.split(',')[0],
         state: colonia.state,
         country: selectedCountry
       }
@@ -231,6 +232,12 @@ export const useCheckout = () => {
     isShippingAvailable,
     customerData,
     shippingSameAsBilling,
+    deliveryMethod,
+    setDeliveryMethod,
+    shippingOptionId,
+    setShippingOptionId,
+    insuranceOptIn,
+    setInsuranceOptIn,
     colonias,
     isLoadingColonias,
 
