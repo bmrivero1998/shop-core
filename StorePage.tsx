@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { ALL_CATEGORIES, type Category } from './data/category';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 
 // --- TIPOS ---
 export interface Variants {
@@ -135,7 +134,7 @@ const ProductModal = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-[85vh] md:h-auto md:max-h-[90vh] md:max-w-5xl flex flex-col md:flex-row overflow-hidden relative bg-(--shop-bg) rounded-t-[clamp(16px,4vw,24px)] animate-[shop-slide-up_0.3s_ease] md:animate-[shop-slide-down-in_0.3s_ease]"
+        className="w-full h-[85vh] md:h-auto md:max-h-[90vh] md:max-w-5xl flex flex-col md:flex-row overflow-hidden relative bg-(--shop-surface) rounded-t-[clamp(16px,4vw,24px)] animate-[shop-slide-up_0.3s_ease] md:animate-[shop-slide-down-in_0.3s_ease]"
       >
         {/* CLOSE Button */}
         <button
@@ -339,14 +338,14 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
   return (
     <div
       onClick={() => onOpen(product)}
-      className="group cursor-pointer flex flex-col h-full overflow-hidden rounded-2xl transition-all duration-300 bg-(--shop-bg) shadow-[0_4px_12px_color-mix(in_oklab,var(--shop-text)_7%,transparent)]"
+      className="group cursor-pointer flex flex-col h-full overflow-hidden rounded-2xl transition-all duration-300 bg-(--shop-surface) border border-(--shop-line) hover:border-(--shop-accent)/50 hover:-translate-y-0.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
     >
       {/* Imagen */}
       <div className="relative aspect-[4/5] overflow-hidden">
         
         {/* Categoría */}
         <span
-          className="absolute top-3 left-3 z-10 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-md bg-(--shop-bg)/90 text-(--shop-text) backdrop-blur-[6px]"
+          className="absolute top-3 left-3 z-10 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-md bg-(--shop-surface)/85 text-(--shop-text) backdrop-blur-[6px]"
         >
           {category?.name || 'General'}
         </span>
@@ -373,7 +372,7 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
               e.stopPropagation(); // 🔥 importante
               onOpen(product);
             }}
-            className="w-full py-2 rounded-lg font-bold text-xs uppercase tracking-widest transition-all bg-(--shop-bg) text-(--shop-text)"
+            className="w-full py-2 rounded-lg font-bold text-xs uppercase tracking-widest transition-all bg-(--shop-surface-2) text-(--shop-text)"
           >
             Ver detalles
           </button>
@@ -466,108 +465,61 @@ export const StorePage = () => {
   return (
     // --shop-offset-top: espacio para el navbar del sitio (el host puede fijarlo a 0 si su <main> ya lo deja)
     <div className="min-h-screen bg-(--shop-bg) font-(family-name:--shop-font) pb-24 relative pt-[var(--shop-offset-top,70px)]">
-      {/* 1. TOP HEADER PREMIUM */}
-      <nav
-        className="bg-(--shop-surface)/85 backdrop-blur-xl border-b border-(--shop-line) sticky top-[var(--shop-sticky-top,70px)] z-40 px-4 md:px-8 h-16 flex items-center justify-between"
-      >
-        <div className="flex items-center gap-4">
-          {/* Botón de regreso minimalista y pro */}
-          <Link
-            to="/"
-            className="flex items-center justify-center w-9 h-9 rounded-full bg-(--shop-surface-2) hover:bg-(--shop-ink) hover:text-(--shop-on-ink) transition-all duration-300 text-(--shop-subtle)"
-            title="Volver al inicio"
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m12 19-7-7 7-7"/>
-              <path d="M19 12H5"/>
-            </svg>
-          </Link>
-          
-          <div className="flex flex-col justify-center">
-            <span className="text-[9px] text-(--shop-subtle) font-black tracking-[0.3em] uppercase mb-[2px]">
-              Oficial
-            </span>
-            <h1 className="font-black text-xl tracking-tighter uppercase text-(--shop-text) leading-none m-0 !font-(family-name:--shop-font)">
-              {STORE_CONFIG.storeName}
-            </h1>
-          </div>
-        </div>
-
-        {/* Product count badge */}
-        {!loading && (
-          <span className="text-[11px] font-bold text-(--shop-subtle) tabular-nums hidden md:block border border-(--shop-line) px-3 py-1 rounded-full">
-            {filtered.length} producto{filtered.length !== 1 ? 's' : ''}
-          </span>
+      {/* 1. ENCABEZADO: título centrado, como el resto de las secciones del sitio */}
+      <header className="mx-auto max-w-3xl px-4 pt-10 pb-6 text-center md:pt-14">
+        <h1 className="m-0 text-4xl font-bold leading-tight text-(--shop-heading) [text-shadow:var(--shop-heading-glow)] md:text-5xl">
+          {STORE_CONFIG.text?.storeTitle || STORE_CONFIG.storeName}
+        </h1>
+        {STORE_CONFIG.text?.storeTagline && (
+          <p className="mt-3 text-base text-(--shop-muted) md:text-lg">{STORE_CONFIG.text.storeTagline}</p>
         )}
-      </nav>
+      </header>
 
-      {/* 2. BARRA DE HERRAMIENTAS STICKY */}
-      <div
-        className="bg-(--shop-surface)/95 backdrop-blur-md border-b border-(--shop-line) shadow-[0_4px_20px_rgba(0,0,0,0.04)] sticky top-[calc(var(--shop-sticky-top,70px)+4rem)] z-[30] px-4 py-3"
-      >
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-3 items-center justify-between">
-
-          {/* Input Búsqueda */}
-          <div className="relative w-full md:max-w-md group">
-            {/* Contenedor relativo para aislar el posicionamiento */}
-<div className="relative w-full group isolate">
-  
-  {/* El Icono: z-10 para que quede por encima del input */}
-  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none z-10">
-    <Search
-      className="text-(--shop-subtle) group-focus-within:!text-(--shop-text) transition-colors duration-200"
-      size={15}
-      strokeWidth={2.5}
-    />
-  </div>
-
-  {/* El Input */}
-  <input
-    type="text"
-    placeholder="Buscar producto..."
-    value={search}
-    onChange={e => setSearch(e.target.value)}
-    className="w-full !m-0 !bg-(--shop-surface-2) hover:!bg-(--shop-surface-2)/80 focus:!bg-(--shop-surface) !border !border-(--shop-line) focus:!border-(--shop-line-strong) !rounded-xl !pl-10 !pr-4 !py-2.5 !text-sm !font-medium !leading-normal !transition-all !duration-200 !outline-none !text-(--shop-text) !ring-0 !shadow-none"
-  />
-</div>
-        
+      {/* 2. BÚSQUEDA Y CATEGORÍAS (se queda arriba al bajar) */}
+      <div className="sticky top-[var(--shop-sticky-top,70px)] z-30 px-4 py-3">
+        <div className="mx-auto flex max-w-3xl flex-row gap-2 rounded-(--shop-radius) border border-(--shop-line) bg-(--shop-surface)/80 p-2 shadow-[0_8px_30px_rgba(0,0,0,0.35)] backdrop-blur-xl">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Buscar producto</span>
+            <Search size={16} strokeWidth={2.25} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--shop-subtle)" />
+            <input
+              type="search"
+              placeholder="Buscar…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="!m-0 w-full !rounded-[calc(var(--shop-radius)*0.7)] !border-0 !bg-transparent !py-2.5 !pl-10 !pr-9 !text-sm !text-(--shop-text) !shadow-none !outline-none !ring-0 focus:!bg-(--shop-surface-2)"
+            />
             {search && (
               <button
+                type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-(--shop-subtle) hover:text-(--shop-text) transition-colors"
+                aria-label="Borrar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-(--shop-subtle) hover:text-(--shop-text)"
               >
                 <X size={14} strokeWidth={2.5} />
               </button>
             )}
-          </div>
-
-          {/* Selector de Categorías */}
-          <div className="relative w-full md:w-64 shrink-0 group">
-  {/* Icono Filtro Izquierda */}
-  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none z-10">
-    <Filter size={14} strokeWidth={2} className="text-(--shop-subtle) group-focus-within:!text-(--shop-text) transition-colors" />
-  </div>
-
-  <select
-    value={selectedCat}
-    onChange={(e) => setSelectedCat(e.target.value)}
-    className="w-full !appearance-none !bg-none bg-(--shop-surface) !border !border-(--shop-line) hover:!border-(--shop-line-strong) focus:!border-(--shop-line-strong) !rounded-xl !pl-9 !pr-10 !py-2.5 !text-[11px] !font-bold !uppercase !tracking-wide !leading-normal cursor-pointer !outline-none !text-(--shop-text) !transition-all !duration-200 !ring-0 !shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
-  >
-    <option value="all">Todas las Categorías</option>
-    {ALL_CATEGORIES.map((c) => (
-      <option key={c.id} value={c.id}>
-        {c.name}
-      </option>
-    ))}
-  </select>
-
-  {/* Icono Flecha Derecha */}
-  <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none z-10">
-    <ChevronDown size={14} strokeWidth={2.5} className="text-(--shop-subtle) group-focus-within:!text-(--shop-text)" />
-  </div>
-</div>
-
-        </div>  
+          </label>
+          <label className="relative w-[42%] shrink-0 sm:w-56">
+            <span className="sr-only">Categoría</span>
+            <Filter size={14} strokeWidth={2} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-(--shop-subtle)" />
+            <select
+              value={selectedCat}
+              onChange={(e) => setSelectedCat(e.target.value)}
+              className="!m-0 w-full cursor-pointer !appearance-none !rounded-[calc(var(--shop-radius)*0.7)] !border-0 !bg-(--shop-surface-2) !bg-none !py-2.5 !pl-9 !pr-9 !text-sm !text-(--shop-text) !shadow-none !outline-none !ring-0"
+            >
+              <option value="all">Todo</option>
+              {ALL_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <ChevronDown size={14} strokeWidth={2.5} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-(--shop-subtle)" />
+          </label>
+        </div>
+        {!loading && (search || selectedCat !== 'all') && (
+          <p className="mx-auto mt-2 max-w-3xl px-1 text-xs text-(--shop-subtle) tabular-nums">
+            {filtered.length} producto{filtered.length !== 1 ? 's' : ''}
+          </p>
+        )}
       </div>
 
       {/* 3. GRID DE PRODUCTOS */}
@@ -602,7 +554,7 @@ export const StorePage = () => {
       {/* 4. BOTÓN FLOTANTE DEL CARRITO */}
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-8 right-8 z-[30] text-(--shop-on-accent) w-16 h-16 flex items-center justify-center border-[3px] border-(--shop-bg) group rounded-[20px] bg-(--shop-accent) shadow-[0_8px_32px_color-mix(in_oklab,var(--shop-accent)_33%,transparent),0_2px_8px_rgba(0,0,0,0.15)] transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-[0.94]"
+        className="fixed bottom-5 right-5 md:bottom-8 md:right-8 z-[30] text-(--shop-on-accent) w-13 h-13 md:w-16 md:h-16 flex items-center justify-center border-[3px] border-(--shop-bg) group rounded-[20px] bg-(--shop-accent) shadow-[0_8px_32px_color-mix(in_oklab,var(--shop-accent)_33%,transparent),0_2px_8px_rgba(0,0,0,0.15)] transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-[0.94]"
       >
         <ShoppingCart size={24} strokeWidth={2} />
         {totalItems > 0 && (

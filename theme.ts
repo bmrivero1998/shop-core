@@ -24,8 +24,10 @@ type ThemeColors = {
   ink?: string;
   danger?: string;
   success?: string;
+  /** Color de los títulos grandes (encabezado de la tienda). Por defecto: el del texto. */
+  heading?: string;
 };
-type ThemeUi = { borderRadius?: string; fontFamily?: string; headingFont?: string; mode?: 'light' | 'dark' };
+type ThemeUi = { borderRadius?: string; fontFamily?: string; headingFont?: string; headingGlow?: string; mode?: 'light' | 'dark' };
 
 const { colors: rawColors, ui: rawUi } = STORE_CONFIG.theme as { colors: ThemeColors; ui: ThemeUi };
 const colors = rawColors;
@@ -62,6 +64,8 @@ const shopThemeVars: Record<string, string> = {
   '--shop-radius': ui.borderRadius || '12px',
   '--shop-font': ui.fontFamily || "'Inter', sans-serif",
   '--shop-heading-font': ui.headingFont || ui.fontFamily || "'Inter', sans-serif",
+  '--shop-heading': colors.heading || colors.text,
+  '--shop-heading-glow': ui.headingGlow || 'none',
   '--shop-scheme': isDark ? 'dark' : 'light',
 };
 

@@ -86,12 +86,14 @@ export const STORE_CONFIG = {
       text: '#f2ece1',
       surface: '#140e1f',
       onAccent: '#ffffff',
+      heading: '#cdb8f7',
     },
     ui: {
       mode: 'dark' as const,
       borderRadius: '14px',
       fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
       headingFont: "'Cinzel', 'Almendra', serif",
+      headingGlow: '0 2px 3px rgba(0,0,0,0.9), 0 0 36px rgba(138,95,208,0.35)',
     }
   },
 
@@ -100,6 +102,8 @@ export const STORE_CONFIG = {
     addToCart: "Agregar al carrito",
     outOfStock: "Agotado",
     buyNow: "Comprar ahora",
+    storeTitle: "Tienda Oficial",
+    storeTagline: "Merch de Martin Riper y Khiem Doh, enviado a todo México.",
     shippingNote: "Envío calculado para Mexico. Envios gratis a partir de 1499 mxn.",
   },
 
