@@ -198,6 +198,8 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
 
       {/* RENDER DEL TOAST */}
       <div 
+        role="status"
+        aria-hidden={!toast.show}
         className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] transition-all duration-500 transform ${
           toast.show ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 pointer-events-none'
         }`}
@@ -209,8 +211,14 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
         }`}>
           {toast.type === 'error' ? <AlertCircle size={20} /> : <CheckCircle2 size={20} className="text-emerald-400" />}
           <span className="font-bold text-sm tracking-tight">{toast.message}</span>
-          <button onClick={() => setToast(prev => ({ ...prev, show: false }))} className="ml-2 opacity-50 hover:opacity-100">
-            <X size={16} />
+          <button
+            type="button"
+            onClick={() => setToast(prev => ({ ...prev, show: false }))}
+            aria-label="Cerrar aviso"
+            tabIndex={toast.show ? 0 : -1}
+            className="ml-2 opacity-50 hover:opacity-100"
+          >
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       </div>
