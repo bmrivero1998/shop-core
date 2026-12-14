@@ -78,7 +78,8 @@ export const CheckoutPage = () => {
       setApiError('');
       intentCreatedRef.current = true;
       try {
-        const physical = STORE_CONFIG.businessType === 'physical';
+        // Un carrito de solo boletos/accesos no lleva envío ni dirección de entrega.
+        const physical = sel.ships;
         const payload = {
           project_uuid: STORE_CONFIG.PROJECT_UUID,
           items: cart.map((item) => ({ uuid: item.uuid, quantity: item.quantity, variant_uuid: item.selectedVariant?.uuid || null })),
@@ -121,7 +122,7 @@ export const CheckoutPage = () => {
     };
 
     createPaymentIntent();
-  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, sel.selected?.id, sel.wantsPickup, quotes.token, setLoading]);
+  }, [dbConfig, step, cart, cartCurrency, customerData, selectedCountry, paymentData, insuranceOptIn, sel.selected?.id, sel.wantsPickup, sel.ships, quotes.token, setLoading]);
 
   if (configLoading) {
     return (
@@ -168,7 +169,8 @@ export const CheckoutPage = () => {
               paymentData={paymentData}
               customerData={customerData}
               dbConfig={dbConfig as any}
-              insuranceOptIn={insuranceOptIn}
+              insuranceOptIn={insuranceOptIn && !sel.wantsPickup}
+              shipping={{ useOptions: sel.useOptions, selected: sel.selected, weightGrams: sel.weightGrams, destination: sel.destination, needsAddress: sel.needsAddress }}
               onEdit={() => setStep('address')}
             />
           </>

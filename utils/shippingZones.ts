@@ -77,6 +77,17 @@ export interface ShippingOption {
   free?: boolean;
 }
 
+/**
+ * Lo que importa del carrito para el envío. `subtotal_cents` es la mercancía que se envía antes
+ * de descuentos (bandas "por monto"); `free_basis_cents` es el monto con el que se evalúa el envío
+ * gratis (con o sin descuento, según el negocio). Si falta, se usa `subtotal_cents`.
+ */
+export interface ShippingCart {
+  subtotal_cents: number;
+  weight_grams: number;
+  free_basis_cents?: number;
+}
+
 export const PICKUP_OPTION_ID = 'pickup';
 export const FLAT_OPTION_ID = 'flat';
 
@@ -161,16 +172,17 @@ function inRange(value: number, min?: number, max?: number | null): boolean {
 /** Tarifas de la zona que aplican a este carrito (peso en gramos, mercancía en centavos). */
 export function availableRates(
   zone: ShippingZone,
-  cart: { subtotal_cents: number; weight_grams: number },
+  cart: ShippingCart,
   globalFreeThreshold = 0,
 ): ShippingOption[] {
+  const freeBasis = cart.free_basis_cents ?? cart.subtotal_cents;
   const out: ShippingOption[] = [];
   for (const rate of zone.rates ?? []) {
     if (rate.type === 'by_weight' && !inRange(cart.weight_grams, rate.min, rate.max)) continue;
     if (rate.type === 'by_price' && !inRange(cart.subtotal_cents, rate.min, rate.max)) continue;
 
-    const freeByRate = (rate.free_over_cents ?? 0) > 0 && cart.subtotal_cents >= (rate.free_over_cents ?? 0);
-    const freeGlobal = globalFreeThreshold > 0 && cart.subtotal_cents >= globalFreeThreshold;
+    const freeByRate = (rate.free_over_cents ?? 0) > 0 && freeBasis >= (rate.free_over_cents ?? 0);
+    const freeGlobal = globalFreeThreshold > 0 && freeBasis >= globalFreeThreshold;
     const free = freeByRate || freeGlobal;
 
     out.push({
@@ -206,7 +218,7 @@ export function pickupOption(pickup: PickupConfig | null | undefined): ShippingO
 export function listShippingOptions(
   settings: ShippingSettings,
   dest: ShippingDestination,
-  cart: { subtotal_cents: number; weight_grams: number },
+  cart: ShippingCart,
   flat?: { cost_cents: number; free: boolean },
   /** Modo `carriers`: opciones ya cotizadas y verificadas por el servidor (ver módulo shipping). */
   carrierOptions?: ShippingOption[],
@@ -218,7 +230,7 @@ export function listShippingOptions(
     const mode = effectiveShippingMode(settings);
     if (mode === 'carriers') {
       const threshold = settings.free_shipping_threshold ?? 0;
-      const free = threshold > 0 && cart.subtotal_cents >= threshold;
+      const free = threshold > 0 && (cart.free_basis_cents ?? cart.subtotal_cents) >= threshold;
       for (const o of carrierOptions ?? []) {
         options.push(free ? { ...o, price_cents: 0, free: true } : { ...o, free: false });
       }

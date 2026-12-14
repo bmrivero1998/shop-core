@@ -15,6 +15,8 @@ export interface CartItem {
   category_id?: string;
   /** Peso por pieza en gramos (para tarifas de envío por peso). */
   weight_grams?: number | null;
+  /** false = no se envía (boletos, accesos, descargas). Si falta, se envía. */
+  requires_shipping?: boolean;
   selectedVariant?: {
   uuid: string;
   variant_name: string;
@@ -34,6 +36,7 @@ interface CartContextType {
   sku?: string;
   category_id?: string;
   weight_grams?: number | null;
+  requires_shipping?: boolean | number | null;
   selectedVariant?: {
     uuid: string;
     variant_name: string;
@@ -129,6 +132,7 @@ const addToCart = (product: any) => {
         sku: product.sku,
         category_id: product.category_id,
         weight_grams: product.weight_grams ?? null,
+        requires_shipping: !(product.requires_shipping === false || product.requires_shipping === 0),
         selectedVariant: variant
           ? {
               uuid: variant.uuid,

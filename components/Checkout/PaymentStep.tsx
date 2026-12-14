@@ -3,7 +3,8 @@ import { Loader2, MapPin, Pencil, User } from 'lucide-react';
 import { useCart } from '../../CartContext';
 import { STORE_CONFIG } from '../../config';
 import type { ProjectConfig } from '../../interfaces/config.interface';
-import { computeCheckoutTotals } from '../../utils/checkoutTotals';
+import { cartShipping, computeCheckoutTotals } from '../../utils/checkoutTotals';
+import type { ShippingOption } from '../../utils/shippingZones';
 import { StripeForm } from './StripeForm';
 
 interface PaymentStepProps {
@@ -13,11 +14,19 @@ interface PaymentStepProps {
   dbConfig: ProjectConfig;
   /** El cliente marcó el seguro de envío en el paso anterior. */
   insuranceOptIn?: boolean;
+  /** Envío elegido en el paso anterior (zonas / recoger / paquetería). Sin él, tarifa plana. */
+  shipping?: {
+    useOptions: boolean;
+    selected: ShippingOption | null;
+    weightGrams: number;
+    destination: { country?: string; state?: string; postal_code?: string };
+    needsAddress: boolean;
+  };
   onEdit?: () => void;
 }
 
 /** Último paso: confirma a dónde va el pedido y cobra. El desglose de montos vive en el resumen lateral. */
-export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData, customerData, dbConfig, insuranceOptIn = false, onEdit }) => {
+export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData, customerData, dbConfig, insuranceOptIn = false, shipping, onEdit }) => {
   const { cart, cartCurrency } = useCart();
   const a = customerData.billing_address || {};
 
@@ -30,15 +39,20 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
     );
   }
 
-  // Mismo total que cobra el backend (envío gratis, seguro opcional, etc.)
+  // Mismo total que cobra el backend (envío elegido, envío gratis, seguro opcional, boletos sin envío).
   const subtotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0);
+  const { requiresShipping, shippableSubtotal } = cartShipping(cart);
   const { total } = computeCheckoutTotals({
     subtotal,
     config: dbConfig,
     destinationCountry: a.country || 'MX',
     isPhysical: STORE_CONFIG.businessType === 'physical',
+    shippableSubtotal,
+    requiresShipping,
     insuranceOptIn,
+    ...(shipping?.useOptions ? { destination: shipping.destination, selectedOption: shipping.selected, weightGrams: shipping.weightGrams } : {}),
   });
+  const showAddress = shipping ? shipping.needsAddress : STORE_CONFIG.businessType === 'physical' && requiresShipping;
 
   return (
     <div>
@@ -52,7 +66,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
             <User size={16} aria-hidden="true" style={{ marginTop: 3, flex: 'none', color: 'var(--lm-gold)' }} />
             <div><b style={{ color: 'var(--lm-ink)' }}>{customerData.name}</b><br />{customerData.email} · {customerData.phone}</div>
           </div>
-          {STORE_CONFIG.businessType === 'physical' && (
+          {showAddress && (
             <div style={{ display: 'flex', gap: '.7rem' }}>
               <MapPin size={16} aria-hidden="true" style={{ marginTop: 3, flex: 'none', color: 'var(--lm-gold)' }} />
               <div>
