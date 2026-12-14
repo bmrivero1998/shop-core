@@ -36,9 +36,24 @@ export interface CheckoutTotals {
   shippingReady: boolean;
 }
 
-/** Peso total del carrito en gramos (piezas sin peso cuentan 0, igual que el backend). */
-export function cartWeightGrams(cart: Array<{ quantity: number; weight_grams?: number | null }>): number {
-  return cart.reduce((a, i) => a + Math.max(0, Math.round(Number(i.weight_grams) || 0)) * (Number(i.quantity) || 0), 0);
+type ShipLine = { price?: number; quantity: number; weight_grams?: number | null; requires_shipping?: boolean | number | null };
+
+/** ¿Esta pieza se envía? Lo que no trae el dato se envía (como el backend). */
+export const lineShips = (i: ShipLine) => i.requires_shipping !== false && i.requires_shipping !== 0;
+
+/** Peso total en gramos de lo que SÍ se envía (piezas sin peso cuentan 0, igual que el backend). */
+export function cartWeightGrams(cart: ShipLine[]): number {
+  return cart.filter(lineShips).reduce((a, i) => a + Math.max(0, Math.round(Number(i.weight_grams) || 0)) * (Number(i.quantity) || 0), 0);
+}
+
+/** Lo que importa del carrito para el envío: boletos/accesos ("sin envío") no cuentan. */
+export function cartShipping(cart: ShipLine[]): { requiresShipping: boolean; shippableSubtotal: number; weightGrams: number } {
+  const ships = cart.filter(lineShips);
+  return {
+    requiresShipping: ships.length > 0,
+    shippableSubtotal: ships.reduce((a, i) => a + (Number(i.price) || 0) * (Number(i.quantity) || 0), 0),
+    weightGrams: cartWeightGrams(cart),
+  };
 }
 
 /** Opciones disponibles para este carrito y destino (vacío si el proyecto usa tarifa plana sin recoger en tienda). */
@@ -103,10 +118,17 @@ export function computeCheckoutTotals(params: {
   weightGrams?: number;
   /** false para servicios digitales/presenciales: sin envío ni seguro. */
   isPhysical?: boolean;
+  /** Subtotal de lo que se envía (sin boletos/accesos). Por defecto = subtotal. */
+  shippableSubtotal?: number;
+  /** false = nada del carrito se envía (solo boletos/accesos): sin envío ni seguro. */
+  requiresShipping?: boolean;
   insuranceOptIn?: boolean;
 }): CheckoutTotals {
   const { subtotal, config } = params;
-  const isPhysical = params.isPhysical ?? true;
+  // Sin nada que enviar se comporta igual que un negocio de servicios: ni envío ni seguro.
+  const isPhysical = (params.isPhysical ?? true) && params.requiresShipping !== false;
+  // La tienda no aplica cupones (los aplica el servidor), así que el envío gratis se evalúa con esto.
+  const shippable = Math.min(params.shippableSubtotal ?? subtotal, subtotal);
 
   let shippingCost = 0;
   let shippingType: CheckoutTotals['shippingType'] = 'none';
@@ -118,7 +140,7 @@ export function computeCheckoutTotals(params: {
     const options = shippingOptionsFor({
       config,
       destination: { ...params.destination, country: params.destination?.country || params.destinationCountry || '' },
-      subtotal,
+      subtotal: shippable,
       weightGrams: params.weightGrams,
       carrierOptions: params.carrierOptions,
     });
@@ -133,7 +155,7 @@ export function computeCheckoutTotals(params: {
     const origin = config.origin_country || 'MX';
     const destination = params.destination?.country || params.destinationCountry || '';
 
-    if (threshold > 0 && subtotal >= threshold) {
+    if (threshold > 0 && shippable >= threshold) {
       shippingType = 'free_shipping';
     } else if (destination === origin) {
       shippingCost = Number(config.shipping_local_cost || 0);
@@ -145,7 +167,7 @@ export function computeCheckoutTotals(params: {
   }
 
   // Recoger en tienda no lleva seguro de envío (no hay trayecto que asegurar).
-  const insuranceCost = isPhysical && shippingOption?.kind !== 'pickup' ? calculateInsurance(subtotal, config, !!params.insuranceOptIn) : 0;
+  const insuranceCost = isPhysical && shippingOption?.kind !== 'pickup' ? calculateInsurance(shippable, config, !!params.insuranceOptIn) : 0;
 
   return { shippingCost, shippingType, insuranceCost, total: subtotal + shippingCost + insuranceCost, shippingOption, shippingReady };
 }

@@ -33,7 +33,7 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
   const {
     customerData, updateCustomerData, updateBillingAddressField, handlePostalCodeChange, handleColoniaSelect,
     colonias, isLoadingColonias, isShippingAvailable, setStep, handleWhatsAppQuote,
-    cartTotal, cartCurrency, insuranceOptIn, setInsuranceOptIn,
+    cartCurrency, insuranceOptIn, setInsuranceOptIn,
     deliveryMethod, setDeliveryMethod, setShippingOptionId,
   } = checkout;
   const sel = useShippingSelection(checkout, dbConfig, quotes);
@@ -41,17 +41,17 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
   const [errors, setErrors] = useState<Errors>({});
   const formRef = useRef<HTMLFormElement>(null);
   const a = customerData.billing_address;
-  const isPhysical = STORE_CONFIG.businessType === 'physical';
 
-  const offersInsurance = isPhysical && isInsuranceOffered(dbConfig) && !sel.wantsPickup;
-  const insuranceAmount = calculateInsurance(cartTotal, dbConfig, true);
+  const offersInsurance = sel.ships && isInsuranceOffered(dbConfig) && !sel.wantsPickup;
+  // El seguro va solo sobre lo que se envía (no sobre boletos/accesos), igual que el backend.
+  const insuranceAmount = calculateInsurance(sel.shippableSubtotal, dbConfig, true);
 
   const validate = (): Errors => {
     const e: Errors = {};
     if (!customerData.name.trim()) e.name = 'Escribe tu nombre completo.';
     if (!/^\S+@\S+\.\S+$/.test(customerData.email.trim())) e.email = 'Escribe un correo válido, ahí llegará tu confirmación.';
     if (customerData.phone.length < 10) e.phone = 'El teléfono debe tener 10 dígitos.';
-    if (isPhysical && sel.useOptions && !sel.selected && (sel.wantsPickup || sel.postalOk)) {
+    if (sel.ships && sel.useOptions && !sel.selected && (sel.wantsPickup || sel.postalOk)) {
       e.shipping_option = sel.wantsPickup ? 'Esta opción no está disponible.' : quotes?.enabled && quotes.status === 'loading' ? 'Espera un momento: estamos cotizando tu envío.' : 'Elige cómo quieres recibir tu pedido.';
     }
     if (sel.needsAddress) {
@@ -100,7 +100,7 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
         </div>
       </section>
 
-      {isPhysical && sel.useOptions && sel.offersPickup && sel.offersShipping && (
+      {sel.useOptions && sel.offersPickup && sel.offersShipping && (
         <section className="lm-panel" aria-labelledby="lm-delivery-h">
           <h2 className="lm-h2" id="lm-delivery-h">¿Cómo quieres recibirlo?</h2>
           <div className="lm-choice-row" role="radiogroup" aria-labelledby="lm-delivery-h">

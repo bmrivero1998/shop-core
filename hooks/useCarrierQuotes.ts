@@ -5,6 +5,7 @@ import type { ProjectConfig } from '../interfaces/config.interface';
 import type { useCheckout } from './useCheckout';
 import { normalizePostalCode } from '../utils/postalCode';
 import type { ShippingOption } from '../utils/shippingZones';
+import { cartShipping } from '../utils/checkoutTotals';
 
 export interface CarrierQuotes {
   /** El negocio cotiza con paqueterías y el comprador eligió envío a domicilio. */
@@ -31,7 +32,8 @@ export function useCarrierQuotes(checkout: ReturnType<typeof useCheckout>, dbCon
   const country = a.country || selectedCountry || '';
   const fulfillment = dbConfig?.fulfillment_mode ?? 'shipping';
   const wantsPickup = fulfillment === 'pickup' || (fulfillment === 'both' && deliveryMethod === 'pickup');
-  const enabled = STORE_CONFIG.businessType === 'physical' && dbConfig?.shipping_mode === 'carriers' && !wantsPickup;
+  // Solo se cotiza si hay algo que enviar (un carrito de solo boletos/accesos no pasa por paquetería).
+  const enabled = STORE_CONFIG.businessType === 'physical' && cartShipping(cart).requiresShipping && dbConfig?.shipping_mode === 'carriers' && !wantsPickup;
   const postal = normalizePostalCode(country, a.postal_code);
 
   const [state, setState] = useState<Omit<CarrierQuotes, 'enabled' | 'retry'>>(IDLE);
@@ -55,6 +57,7 @@ export function useCarrierQuotes(checkout: ReturnType<typeof useCheckout>, dbCon
           `${STORE_CONFIG.API_URL}/shipping/quote`,
           {
             project_uuid: STORE_CONFIG.PROJECT_UUID,
+            // Todo el carrito: el servidor descarta lo que no se envía y la cotización queda atada a ESTE pedido.
             items: cart.map((i) => ({ uuid: i.uuid, quantity: i.quantity, variant_uuid: i.selectedVariant?.uuid || undefined })),
             destination: { country, state: a.state, city: a.city, postal_code: a.postal_code },
           },
