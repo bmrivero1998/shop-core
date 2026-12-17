@@ -49,6 +49,8 @@ removeFromCart: (uuid: string, variantUuid?: string) => void;
 updateQuantity: (uuid: string, delta: number, variantUuid?: string) => void;
 
   clearCart: () => void;
+  /** Reemplaza el carrito completo (lo usa el refresco de precios del checkout). */
+  replaceCart: (items: CartItem[]) => void;
   cartTotal: number;
   cartCurrency: string;
   totalItems: number; 
@@ -177,6 +179,8 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
 };
 
 
+  const replaceCart = (items: CartItem[]) => setCart(items);
+
   const clearCart = () => {
     setCart([]);
     try { localStorage.removeItem(CART_KEY); } catch { /* noop */ }
@@ -192,6 +196,7 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
       removeFromCart,
       updateQuantity,
       clearCart,
+      replaceCart,
       cartTotal,
       cartCurrency,
       totalItems,

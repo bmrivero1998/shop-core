@@ -4,6 +4,7 @@ import { Minus, Plus, Trash2, X, Truck } from 'lucide-react';
 import { useCart } from './CartContext';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
+import { cartShipping } from './utils/checkoutTotals';
 import { money } from './utils/format';
 
 /** Cajón del carrito. Cierra con Esc o tocando fuera; el foco entra al abrir y la página no se desplaza detrás. */
@@ -28,10 +29,12 @@ export const CartModal = () => {
 
   if (!isOpen) return null;
 
-  // Barra de envío gratis: solo si el negocio la configuró
-  const threshold = Number(config?.free_shipping_threshold || 0);
-  const missing = Math.max(threshold - cartTotal, 0);
-  const progress = threshold > 0 ? Math.min(100, Math.round((cartTotal / threshold) * 100)) : 0;
+  // Barra de envío gratis: solo si el negocio la configuró y hay algo que enviar. Cuenta solo lo
+  // que se envía (igual que el cobro): boletos/accesos "sin envío" no acercan el envío gratis.
+  const { requiresShipping, shippableSubtotal } = cartShipping(cart);
+  const threshold = requiresShipping && config?.fulfillment_mode !== 'pickup' ? Number(config?.free_shipping_threshold || 0) : 0;
+  const missing = Math.max(threshold - shippableSubtotal, 0);
+  const progress = threshold > 0 ? Math.min(100, Math.round((shippableSubtotal / threshold) * 100)) : 0;
 
   const checkout = () => { setIsOpen(false); navigate('/checkout'); };
 

@@ -7,7 +7,7 @@ import { STORE_CONFIG } from './config';
 import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
-import { money, parseImages } from './utils/format';
+import { money, parseImages, shippingNote, lowestPrice } from './utils/format';
 
 export interface Variants {
   uuid: string;
@@ -69,11 +69,7 @@ export const StorePage = () => {
     );
   }, [products, selectedCat, search]);
 
-  const shippingLine = config
-    ? `Envío a todo México ${money(config.shipping_local_cost, config.base_currency)}${
-        config.free_shipping_threshold > 0 ? `, gratis desde ${money(config.free_shipping_threshold, config.base_currency)}` : ''
-      }.`
-    : STORE_CONFIG.text.shippingNote;
+  const shippingLine = config ? `${shippingNote(config as any)}.` : STORE_CONFIG.text.shippingNote;
 
   return (
     <div className="lm-shop">
@@ -145,7 +141,7 @@ export const StorePage = () => {
                 <div className="lm-card__body">
                   <h2 className="lm-card__name"><Link to={`/product/${p.uuid}`} style={{ color: 'inherit' }}>{p.name}</Link></h2>
                   <div className="lm-card__meta">
-                    <span className="lm-price lm-num">{hasVariants ? 'Desde ' : ''}{money(p.price, p.currency)}</span>
+                    <span className="lm-price lm-num">{hasVariants ? 'Desde ' : ''}{money(lowestPrice(p as any), p.currency)}</span>
                     {hasVariants && !soldOut && <span className="lm-note">{p.variants!.filter((v) => v.is_available).length} opciones</span>}
                   </div>
                   {soldOut ? (

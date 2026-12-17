@@ -7,7 +7,7 @@ import { STORE_CONFIG } from './config';
 import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
-import { money, parseImages, variantPrice } from './utils/format';
+import { money, parseImages, variantPrice, shippingNote } from './utils/format';
 
 export const ProductDetailPage = () => {
   const { uuid } = useParams<{ uuid: string }>();
@@ -77,11 +77,7 @@ export const ProductDetailPage = () => {
     else setIsOpen(true);
   };
 
-  const shipping = config
-    ? `Envío a todo México ${money(config.shipping_local_cost, config.base_currency)}${
-        config.free_shipping_threshold > 0 ? ` · gratis desde ${money(config.free_shipping_threshold, config.base_currency)}` : ''
-      }`
-    : STORE_CONFIG.text.shippingNote;
+  const shipping = config ? shippingNote(config as any) : STORE_CONFIG.text.shippingNote;
 
   return (
     <div className="lm-shop lm-shop--product">

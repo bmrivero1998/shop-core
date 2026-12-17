@@ -9,6 +9,7 @@ import { useProjectConfig } from './hooks/useProjectConfig';
 import { isInsuranceOffered } from './utils/checkoutTotals';
 import { useShippingSelection } from './hooks/useShippingSelection';
 import { useCarrierQuotes } from './hooks/useCarrierQuotes';
+import { useCartRefresh } from './hooks/useCartRefresh';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -41,6 +42,8 @@ export const CheckoutPage = () => {
   const checkout = useCheckout();
   const { step, setStep, customerData, setLoading, selectedCountry, setSelectedCountry, updateBillingAddressField, insuranceOptIn } = checkout;
   const { config: dbConfig, loading: configLoading } = useProjectConfig();
+  // Precios al día: el carrito guardado puede traer precios viejos (el servidor cobra el vigente).
+  const { notices: cartNotices } = useCartRefresh();
   const quotes = useCarrierQuotes(checkout, dbConfig as any);
   const sel = useShippingSelection(checkout, dbConfig as any, quotes);
 
@@ -186,6 +189,12 @@ export const CheckoutPage = () => {
         <Link to="/store" className="lm-back">← Seguir comprando</Link>
         <h1 className="lm-title" style={{ fontSize: 'clamp(1.5rem, 4vw, 2.1rem)', marginTop: '.75rem' }}>Finalizar compra</h1>
         <CheckoutProgress step={step} withCountry={!SINGLE_COUNTRY} />
+        {cartNotices.length > 0 && (
+          <div className="lm-alert" role="status" style={{ marginBottom: '1rem' }}>
+            <AlertCircle size={18} aria-hidden="true" />
+            <div>{cartNotices.map((n) => <p key={n} style={{ margin: 0 }}>{n}</p>)}</div>
+          </div>
+        )}
 
         <div className="lm-checkout">
           <div>{renderStep()}</div>
