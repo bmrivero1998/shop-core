@@ -18,12 +18,12 @@ export function useCartRefresh() {
 
   useEffect(() => {
     if (done.current || cart.length === 0) { setReady(true); return; }
+    // Una sola petición aunque React monte el efecto dos veces (modo estricto). El resultado se
+    // aplica siempre: aplicar el refresco dos veces da lo mismo.
     done.current = true;
-    let alive = true;
     axios
       .get(`${STORE_CONFIG.API_URL}/products/${STORE_CONFIG.PROJECT_UUID}`, { timeout: 15000 })
       .then((res) => {
-        if (!alive) return;
         const list: FreshProduct[] = Array.isArray(res.data) ? res.data : res.data?.data || [];
         if (list.length === 0) return; // respuesta rara: no tocar el carrito
         const r = refreshCart(cart, list, money);
@@ -31,8 +31,7 @@ export function useCartRefresh() {
         setNotices(r.notices);
       })
       .catch(() => undefined)
-      .finally(() => alive && setReady(true));
-    return () => { alive = false; };
+      .finally(() => setReady(true));
     // Solo al montar: el carrito que se refresca es el que trajo el comprador.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
