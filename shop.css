@@ -203,7 +203,7 @@ body:has(.lm-shop)::before, body:has(.lm-drawer)::before { display: none !import
 .lm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lm-product__name { font-family: var(--font-heading, 'Cinzel', serif); font-size: clamp(1.5rem, 4vw, 2.1rem); font-weight: 700; line-height: 1.2; margin: 0; letter-spacing: .01em; }
 .lm-product__price { font-size: 1.6rem; font-weight: 700; color: var(--lm-gold-hi); margin: .6rem 0 0; }
-.lm-product__desc { color: var(--lm-parchment); line-height: 1.7; margin: 1.1rem 0; max-width: 60ch; }
+.lm-product__desc { color: var(--lm-parchment); line-height: 1.7; white-space: pre-line; margin: 1.1rem 0; max-width: 60ch; }
 .lm-section { margin-top: 1.4rem; }
 .lm-section__title { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; font-weight: 600; color: var(--lm-parchment); margin: 0 0 .6rem; }
 .lm-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -335,3 +335,30 @@ body:has(.lm-shop)::before, body:has(.lm-drawer)::before { display: none !import
 .lm-check input[type="radio"] { border-radius: 50%; }
 .lm-check input[type="radio"]:checked::after { width: 8px; height: 8px; border: 0; border-radius: 50%; background: #1a1205; transform: none; }
 .lm-check:has(input:focus-visible) { outline: 2px solid var(--lm-gold); outline-offset: 2px; }
+
+/* --- Combos ------------------------------------------------------------- */
+.lm-was { color: var(--lm-mute); font-size: .75em; font-weight: 400; }
+.lm-save { display: inline-block; font-size: .72rem; font-weight: 600; letter-spacing: .02em; color: var(--lm-moss); }
+.lm-product__price .lm-save { font-size: .55em; vertical-align: middle; }
+.lm-bundle__list { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; }
+.lm-bundle__item { padding: .75rem .9rem; border: 1px solid var(--lm-rule); border-radius: var(--lm-radius); background: var(--lm-deep); }
+.lm-bundle__name { margin: 0 0 .5rem; font-size: .9rem; color: var(--lm-ink); }
+.lm-bundle__item:not(:has(.lm-chips)) .lm-bundle__name { margin-bottom: 0; }
+
+/* --- Barra de anuncio (fuera de .lm-shop: va arriba de todo el sitio) ---- */
+.lm-ann {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 1001;
+  display: flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 34px; padding: .4rem 2.6rem;
+  background: var(--accent, #d4af37); color: var(--bg-primary, #05030d);
+  font-family: var(--font-body, 'Raleway', system-ui, sans-serif);
+}
+.lm-ann__text { margin: 0; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-align: center; line-height: 1.35; text-shadow: none; color: inherit; }
+.lm-ann__link { color: inherit; text-decoration: underline; text-underline-offset: 2px; margin-left: .35rem; text-shadow: none; }
+.lm-ann__close {
+  position: absolute; right: .5rem; top: 50%; transform: translateY(-50%);
+  display: inline-grid; place-items: center; width: 30px; height: 30px;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; text-shadow: none;
+}
+.lm-ann__close:hover { background: rgba(0,0,0,.12); }
+.lm-ann__close:focus-visible, .lm-ann__link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

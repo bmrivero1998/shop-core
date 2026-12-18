@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { checkoutLine } from '../utils/bundle';
 import axios from 'axios';
 import { STORE_CONFIG } from '../config';
 import type { ProjectConfig } from '../interfaces/config.interface';
@@ -58,7 +59,7 @@ export function useCarrierQuotes(checkout: ReturnType<typeof useCheckout>, dbCon
           {
             project_uuid: STORE_CONFIG.PROJECT_UUID,
             // Todo el carrito: el servidor descarta lo que no se envía y la cotización queda atada a ESTE pedido.
-            items: cart.map((i) => ({ uuid: i.uuid, quantity: i.quantity, variant_uuid: i.selectedVariant?.uuid || undefined })),
+            items: cart.map(checkoutLine),
             destination: { country, state: a.state, city: a.city, postal_code: a.postal_code },
           },
           { signal: ctrl.signal, timeout: 20000 },

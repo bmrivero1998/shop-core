@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { checkoutLine } from './utils/bundle';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Loader2 } from 'lucide-react';
@@ -85,7 +86,7 @@ export const CheckoutPage = () => {
         const physical = sel.ships;
         const payload = {
           project_uuid: STORE_CONFIG.PROJECT_UUID,
-          items: cart.map((item) => ({ uuid: item.uuid, quantity: item.quantity, variant_uuid: item.selectedVariant?.uuid || null })),
+          items: cart.map(checkoutLine),
           customer_data: {
             name: customerData.name,
             email: customerData.email,

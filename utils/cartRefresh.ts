@@ -8,6 +8,7 @@
  */
 import type { CartItem } from '../CartContext';
 import { variantPrice } from './format';
+import { isBundleLine, type BundleItem } from './bundle';
 
 export interface FreshProduct {
   uuid: string;
@@ -18,6 +19,8 @@ export interface FreshProduct {
   weight_grams?: number | null;
   requires_shipping?: boolean | number | null;
   variants?: Array<{ uuid: string; variant_name?: string; price_override?: number; is_available?: boolean | number }>;
+  is_bundle?: boolean;
+  bundle_items?: BundleItem[];
 }
 
 export interface CartRefreshResult {
@@ -42,7 +45,22 @@ export function refreshCart(cart: CartItem[], products: FreshProduct[], money: (
       continue;
     }
     let price = p.price;
-    if (item.selectedVariant) {
+    if (isBundleLine(item)) {
+      // Combo: se cobra su precio; cada pieza tiene que seguir con la talla elegida.
+      const slots = p.bundle_items ?? [];
+      const chosen = new Map((item.bundleSelections ?? []).map((sel) => [sel.slot_id, sel.variant_uuid]));
+      const ok = slots.length > 0 && slots.every((slot) => {
+        if (slot.is_available === false || slot.is_available === 0) return false;
+        if (slot.variants.length === 0) return true;
+        const v = slot.variants.find((x) => x.uuid === chosen.get(slot.slot_id));
+        return Boolean(v && v.is_available !== false && v.is_available !== 0);
+      });
+      if (!ok) {
+        notices.push(`Quitamos "${label}" porque una de sus piezas o tallas ya no está disponible. Vuelve a armarlo.`);
+        changed = true;
+        continue;
+      }
+    } else if (item.selectedVariant) {
       const v = (p.variants ?? []).find((x) => x.uuid === item.selectedVariant!.uuid);
       if (!v || v.is_available === false || v.is_available === 0) {
         notices.push(`Quitamos "${label}" porque esa opción ya no está disponible.`);

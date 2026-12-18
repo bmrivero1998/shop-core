@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Link } from 'react-router-dom';
 import { Search, ShoppingBag } from 'lucide-react';
 import { useCart } from './CartContext';
+import { bundleSavings, isBundleProduct } from './utils/bundle';
 import { STORE_CONFIG } from './config';
 import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
@@ -28,12 +29,17 @@ type Product = {
   category_id?: string;
   description?: string;
   variants?: Variants[];
+  is_bundle?: boolean;
+  bundle_items?: unknown[];
+  compare_at_price?: number;
+  bundle_available?: boolean;
 };
 
 const categoryName = (id?: string) => ALL_CATEGORIES.find((c) => c.id === id)?.name ?? 'General';
 
 /** Un producto con variantes solo está agotado si TODAS lo están. */
-const isSoldOut = (p: Product) => !!p.variants?.length && p.variants.every((v) => !v.is_available);
+const isSoldOut = (p: Product) =>
+  isBundleProduct(p) ? p.bundle_available === false : !!p.variants?.length && p.variants.every((v) => !v.is_available);
 
 export const StorePage = () => {
   const [products, setProducts] = useState<Product[]>([]);
@@ -127,27 +133,38 @@ export const StorePage = () => {
           )}
 
           {filtered.map((p, i) => {
-            const hasVariants = !!p.variants?.length;
+            const isBundle = isBundleProduct(p);
+            const hasVariants = isBundle || !!p.variants?.length;
             const soldOut = isSoldOut(p);
+            const savings = isBundle ? bundleSavings(p) : 0;
             const imgs = parseImages(p.images);
             return (
               <article key={p.uuid} className="lm-card">
                 <Link to={`/product/${p.uuid}`} aria-label={p.name} tabIndex={-1}>
                   <div className="lm-frame">
-                    <span className={`lm-tag ${soldOut ? 'lm-tag--out' : ''}`}>{soldOut ? 'Agotado' : categoryName(p.category_id)}</span>
+                    <span className={`lm-tag ${soldOut ? 'lm-tag--out' : ''}`}>{soldOut ? 'Agotado' : isBundle ? 'Combo' : categoryName(p.category_id)}</span>
                     <ProductImage src={imgs[0]} alt={p.name} eager={i < 4} />
                   </div>
                 </Link>
                 <div className="lm-card__body">
                   <h2 className="lm-card__name"><Link to={`/product/${p.uuid}`} style={{ color: 'inherit' }}>{p.name}</Link></h2>
                   <div className="lm-card__meta">
-                    <span className="lm-price lm-num">{hasVariants ? 'Desde ' : ''}{money(lowestPrice(p as any), p.currency)}</span>
-                    {hasVariants && !soldOut && <span className="lm-note">{p.variants!.filter((v) => v.is_available).length} opciones</span>}
+                    {isBundle ? (
+                      <>
+                        <span className="lm-price lm-num">{money(p.price, p.currency)}</span>
+                        {savings > 0 && <span className="lm-save">Ahorras {money(savings, p.currency)}</span>}
+                      </>
+                    ) : (
+                      <>
+                        <span className="lm-price lm-num">{hasVariants ? 'Desde ' : ''}{money(lowestPrice(p as any), p.currency)}</span>
+                        {hasVariants && !soldOut && <span className="lm-note">{p.variants!.filter((v) => v.is_available).length} opciones</span>}
+                      </>
+                    )}
                   </div>
                   {soldOut ? (
                     <button className="lm-btn lm-btn--ghost lm-btn--sm" disabled>Agotado</button>
                   ) : hasVariants ? (
-                    <Link to={`/product/${p.uuid}`} className="lm-btn lm-btn--ghost lm-btn--sm">Elegir opción</Link>
+                    <Link to={`/product/${p.uuid}`} className="lm-btn lm-btn--ghost lm-btn--sm">{isBundle ? 'Armar combo' : 'Elegir opción'}</Link>
                   ) : (
                     <button className="lm-btn lm-btn--sm" onClick={() => addToCart({ ...p, quantity: 1 })}>
                       {STORE_CONFIG.text.addToCart}

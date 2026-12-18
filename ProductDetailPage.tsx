@@ -8,6 +8,7 @@ import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
 import { money, parseImages, variantPrice, shippingNote } from './utils/format';
+import { bundleComplete, bundleLabel, bundleSavings, bundleVariantUuid, isBundleProduct, toSelections, type BundleItem } from './utils/bundle';
 
 export const ProductDetailPage = () => {
   const { uuid } = useParams<{ uuid: string }>();
@@ -22,6 +23,8 @@ export const ProductDetailPage = () => {
   const [selectedVariant, setSelectedVariant] = useState<any>(null);
   const [showPick, setShowPick] = useState(false);
   const [current, setCurrent] = useState(0);
+  /** Combos: talla elegida por pieza (slot_id → variant uuid). */
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
 
   useEffect(() => {
     if (!uuid) return;
@@ -30,17 +33,25 @@ export const ProductDetailPage = () => {
     axios
       .get(`${STORE_CONFIG.API_URL}/products/resolve/${uuid}/${STORE_CONFIG.PROJECT_UUID}/`)
       .then(({ data }) => {
-        setProduct(data);
-        document.title = `${data?.name ?? 'Producto'} — ${STORE_CONFIG.storeName}`;
+        // El endpoint responde { success, data }; se acepta también el producto directo.
+        const p = data?.data ?? data;
+        setProduct(p);
+        setChosen({});
+        document.title = `${p?.name ?? 'Producto'} — ${STORE_CONFIG.storeName}`;
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [uuid]);
 
   const images = useMemo(() => parseImages(product?.images), [product]);
-  const variants: any[] = product?.variants ?? [];
+  const isBundle = isBundleProduct(product);
+  const bundleItems: BundleItem[] = isBundle ? product.bundle_items : [];
+  const bundleSoldOut = isBundle && product.bundle_available === false;
+  const variants: any[] = isBundle ? [] : product?.variants ?? [];
   const needsVariant = variants.length > 0;
-  const price = product ? variantPrice(product.price, selectedVariant) : 0;
+  const price = product ? (isBundle ? product.price : variantPrice(product.price, selectedVariant)) : 0;
+  const savings = isBundle ? bundleSavings(product) : 0;
+  const missingChoice = isBundle ? !bundleComplete(bundleItems, chosen) : needsVariant && !selectedVariant;
   const category = ALL_CATEGORIES.find((c) => c.id === product?.category_id)?.name;
 
   if (loading) {
@@ -67,12 +78,24 @@ export const ProductDetailPage = () => {
   }
 
   const submit = (goToCheckout: boolean) => {
-    if (needsVariant && !selectedVariant) {
+    if (bundleSoldOut) return;
+    if (missingChoice) {
       setShowPick(true);
       document.getElementById('lm-variants')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    addToCart({ ...product, quantity: qty, selectedVariant: selectedVariant || undefined, price });
+    if (isBundle) {
+      const selections = toSelections(bundleItems, chosen);
+      addToCart({
+        ...product,
+        quantity: qty,
+        price,
+        bundleSelections: selections,
+        selectedVariant: { uuid: bundleVariantUuid(selections), variant_name: bundleLabel(bundleItems, selections) },
+      });
+    } else {
+      addToCart({ ...product, quantity: qty, selectedVariant: selectedVariant || undefined, price });
+    }
     if (goToCheckout) navigate('/checkout');
     else setIsOpen(true);
   };
@@ -103,8 +126,51 @@ export const ProductDetailPage = () => {
           <div className="lm-product__info">
             {category && <p className="lm-note" style={{ margin: 0 }}>{category}</p>}
             <h1 className="lm-product__name">{product.name}</h1>
-            <p className="lm-product__price lm-num">{money(price, product.currency)}</p>
+            <p className="lm-product__price lm-num">
+              {money(price, product.currency)}
+              {savings > 0 && (
+                <>
+                  {' '}<s className="lm-was">{money(product.compare_at_price, product.currency)}</s>
+                  {' '}<span className="lm-save">Ahorras {money(savings, product.currency)}</span>
+                </>
+              )}
+            </p>
             {product.description && <p className="lm-product__desc">{product.description}</p>}
+
+            {isBundle && (
+              <div className="lm-section lm-bundle" id="lm-variants">
+                <p className="lm-section__title">
+                  <span>Arma tu combo</span>
+                  {showPick && missingChoice && <span className="lm-error" role="alert">Elige la talla de cada pieza</span>}
+                </p>
+                <ol className="lm-bundle__list">
+                  {bundleItems.map((item, idx) => (
+                    <li key={item.slot_id} className="lm-bundle__item">
+                      <p className="lm-bundle__name">
+                        <span className="lm-num">{idx + 1}.</span> {item.name}
+                        {item.variants.length === 0 && <span className="lm-note"> · Incluido</span>}
+                      </p>
+                      {item.variants.length > 0 && (
+                        <div className="lm-chips" role="radiogroup" aria-label={`Talla de ${item.name}`}>
+                          {item.variants.map((v) => (
+                            <button
+                              key={v.uuid}
+                              role="radio"
+                              aria-checked={chosen[item.slot_id] === v.uuid}
+                              disabled={!v.is_available}
+                              className="lm-chip"
+                              onClick={() => { setChosen((c) => ({ ...c, [item.slot_id]: v.uuid })); setShowPick(false); }}
+                            >
+                              {v.variant_name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
 
             {needsVariant && (
               <div className="lm-section" id="lm-variants" role="radiogroup" aria-label="Opción">
@@ -139,8 +205,8 @@ export const ProductDetailPage = () => {
             </div>
 
             <div className="lm-actions">
-              <button className="lm-btn lm-btn--block" onClick={() => submit(true)}>{STORE_CONFIG.text.buyNow}</button>
-              <button className="lm-btn lm-btn--ghost lm-btn--block" onClick={() => submit(false)}>
+              <button className="lm-btn lm-btn--block" disabled={bundleSoldOut} onClick={() => submit(true)}>{bundleSoldOut ? 'Agotado' : STORE_CONFIG.text.buyNow}</button>
+              <button className="lm-btn lm-btn--ghost lm-btn--block" disabled={bundleSoldOut} onClick={() => submit(false)}>
                 <ShoppingBag size={18} aria-hidden="true" /> {STORE_CONFIG.text.addToCart}
               </button>
             </div>
@@ -156,7 +222,9 @@ export const ProductDetailPage = () => {
       {/* Barra de compra fija en móvil (en escritorio las acciones van en la ficha) */}
       <div className="lm-buybar">
         <span className="lm-price lm-num">{money(price * qty, product.currency)}</span>
-        <button className="lm-btn" onClick={() => submit(false)}>{needsVariant && !selectedVariant ? 'Elegir opción' : STORE_CONFIG.text.addToCart}</button>
+        <button className="lm-btn" disabled={bundleSoldOut} onClick={() => submit(false)}>
+          {bundleSoldOut ? 'Agotado' : missingChoice ? (isBundle ? 'Elegir tallas' : 'Elegir opción') : STORE_CONFIG.text.addToCart}
+        </button>
       </div>
 
       <button className="lm-fab" onClick={() => setIsOpen(true)} aria-label={`Abrir carrito, ${totalItems} artículos`}>
