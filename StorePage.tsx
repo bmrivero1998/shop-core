@@ -22,6 +22,15 @@ import { ALL_CATEGORIES, type Category } from './data/category';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { createMagicBrillitos } from '../../helpers/animation-helper';
+import {
+  bundleComplete,
+  bundleLabel,
+  bundleSavings,
+  bundleVariantUuid,
+  isBundleProduct,
+  toSelections,
+  type BundleItem
+} from './utils/bundle';
 
 // --- CONSTANTES DE TEMA ---
 const colors = STORE_CONFIG.theme.colors;
@@ -53,7 +62,14 @@ type Product = {
   category_id?: string;
   description?: string;
   variants?: Variants[];
+  /** Combos (paquetes): precio del combo en `price`, piezas en `bundle_items`. */
+  is_bundle?: boolean;
+  bundle_items?: BundleItem[];
+  compare_at_price?: number;
+  bundle_available?: boolean;
 };
+
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
 // --- MODAL DE DETALLE ---
 const ProductModal = ({
@@ -71,12 +87,17 @@ const ProductModal = ({
   const [qty, setQty] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState<Variants | null>(null);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
+  /** Combos: medida/talla elegida por pieza (slot_id → variant uuid). */
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
+  const [showPick, setShowPick] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setQty(1);
       setCurrentImageIndex(0);
       setSelectedVariant(null);
+      setChosen({});
+      setShowPick(false);
       setIsImageZoomed(false);
       document.body.style.overflow = "hidden";
     } else {
@@ -100,25 +121,53 @@ const ProductModal = ({
 
   const isFashion = category?.group === "Moda y Accesorios";
 
-  const availableVariants: Variants[] =
-    product.variants?.filter(
-      (v) => v.is_available && !v.is_deleted
-    ) || [];
+  const isBundle = isBundleProduct(product);
+  const bundleItems: BundleItem[] = isBundle ? product.bundle_items! : [];
+  const bundleSoldOut = isBundle && product.bundle_available === false;
+  const savings = isBundle ? bundleSavings(product) : 0;
+
+  const availableVariants: Variants[] = isBundle
+    ? []
+    : product.variants?.filter(
+        (v) => v.is_available && !v.is_deleted
+      ) || [];
 
   const hasVariants = availableVariants.length > 0;
 
-  const isAllSelected = !hasVariants || selectedVariant !== null;
+  const isAllSelected = isBundle
+    ? bundleComplete(bundleItems, chosen)
+    : !hasVariants || selectedVariant !== null;
 
   const currencyMismatch =
     cart.length > 0 &&
     cartCurrency.toLowerCase() !== product.currency.toLowerCase();
 
   const finalPrice =
-    selectedVariant && selectedVariant.price_override > 0
+    !isBundle && selectedVariant && selectedVariant.price_override > 0
       ? selectedVariant.price_override
       : product.price;
 
   const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (bundleSoldOut) return;
+    if (isBundle) {
+      // Un combo no entra al carrito sin la medida de cada pieza.
+      if (!isAllSelected) {
+        setShowPick(true);
+        document.getElementById('sc-bundle-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      createMagicBrillitos(e.clientX, e.clientY, colors.accent);
+      const selections = toSelections(bundleItems, chosen);
+      addToCart({
+        ...product,
+        quantity: qty,
+        price: finalPrice,
+        bundleSelections: selections,
+        selectedVariant: { uuid: bundleVariantUuid(selections), variant_name: bundleLabel(bundleItems, selections) }
+      });
+      onClose();
+      return;
+    }
     createMagicBrillitos(e.clientX, e.clientY, colors.accent);
     addToCart({
       ...product,
@@ -270,18 +319,34 @@ const ProductModal = ({
                 style={{ color: colors.accent }}
               >
                 ${(finalPrice / 100).toFixed(2)} {product.currency}
+                {savings > 0 && (
+                  <>
+                    {' '}
+                    <s className="text-sm font-normal" style={{ color: `${colors.text}80` }}>
+                      {money(product.compare_at_price!)}
+                    </s>
+                  </>
+                )}
               </div>
+              {savings > 0 && (
+                <span
+                  className="inline-block mt-1 text-[10px] md:text-xs font-black uppercase tracking-wide px-2 py-0.5 rounded-md"
+                  style={{ backgroundColor: `${colors.accent}20`, color: colors.text }}
+                >
+                  Ahorras {money(savings)}
+                </span>
+              )}
             </div>
 
             {/* Botón Agregar - ANTES de variantes (mobile-first) */}
             <button
-              disabled={currencyMismatch || !isAllSelected}
+              disabled={currencyMismatch || bundleSoldOut || (!isBundle && !isAllSelected)}
              onClick={(e) => handleAddToCart(e)}
               className="w-full py-3 md:py-3.5 text-sm md:text-base font-bold rounded-xl transition-all duration-200"
               style={{
                 backgroundColor: colors.accent,
                 color: "#fff",
-                opacity: currencyMismatch || !isAllSelected ? 0.5 : 1,
+                opacity: currencyMismatch || bundleSoldOut || !isAllSelected ? 0.5 : 1,
                 boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
                 fontSize: "clamp(0.875rem, 3.5vw, 1rem)",
               }}
@@ -296,11 +361,77 @@ const ProductModal = ({
             >
               <span className="flex items-center justify-center gap-2">
                 <ShoppingCart size={18} />
-                {hasVariants && !selectedVariant
+                {bundleSoldOut
+                  ? "Agotado"
+                  : isBundle && !isAllSelected
+                  ? "Elige las medidas"
+                  : hasVariants && !selectedVariant
                   ? "Elige variante"
                   : "Agregar al carrito"}
               </span>
             </button>
+
+            {/* COMBO: una opción por pieza */}
+            {isBundle && (
+              <div id="sc-bundle-picker">
+                <p
+                  className="text-xs md:text-sm mb-2 font-medium"
+                  style={{ color: showPick && !isAllSelected ? "#cc3333" : colors.text }}
+                  role={showPick && !isAllSelected ? "alert" : undefined}
+                >
+                  {showPick && !isAllSelected
+                    ? "Elige la opción de cada pieza"
+                    : "Arma tu combo"}
+                </p>
+                <ol className="space-y-2">
+                  {bundleItems.map((item, idx) => {
+                    const missing = showPick && item.variants.length > 0 && !chosen[item.slot_id];
+                    return (
+                      <li
+                        key={item.slot_id}
+                        className="p-2.5 md:p-3 rounded-lg"
+                        style={{
+                          backgroundColor: `${colors.text}08`,
+                          border: `1px solid ${missing ? "#cc333366" : `${colors.text}10`}`
+                        }}
+                      >
+                        <p className="text-xs md:text-sm font-bold" style={{ color: colors.text }}>
+                          {idx + 1}. {item.name}
+                          {item.variants.length === 0 && (
+                            <span className="font-normal" style={{ color: `${colors.text}99` }}> · Incluido</span>
+                          )}
+                        </p>
+                        {item.variants.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-2" role="radiogroup" aria-label={`Opción de ${item.name}`}>
+                            {item.variants.map((v) => {
+                              const active = chosen[item.slot_id] === v.uuid;
+                              const available = Boolean(v.is_available);
+                              return (
+                                <button
+                                  key={v.uuid}
+                                  role="radio"
+                                  aria-checked={active}
+                                  disabled={!available}
+                                  onClick={() => setChosen((c) => ({ ...c, [item.slot_id]: v.uuid }))}
+                                  className="px-3 py-1.5 text-xs md:text-sm rounded-lg transition-all duration-200 disabled:opacity-40 disabled:line-through disabled:cursor-not-allowed"
+                                  style={{
+                                    backgroundColor: active ? colors.accent : `${colors.text}10`,
+                                    color: active ? "#fff" : colors.text,
+                                    border: active ? "none" : `1px solid ${colors.text}20`,
+                                  }}
+                                >
+                                  {v.variant_name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
 
             {/* VARIANTS */}
             {hasVariants && (
@@ -501,6 +632,10 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
   }
 
   const category = ALL_CATEGORIES.find(c => c.id === product.category_id);
+  // Un combo se arma en el modal (medida de cada pieza); la tarjeta nunca lo agrega directo.
+  const isBundle = isBundleProduct(product);
+  const soldOut = isBundle && product.bundle_available === false;
+  const savings = isBundle ? bundleSavings(product) : 0;
 
   return (
     <div
@@ -518,12 +653,12 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
         <span
           className="absolute top-3 left-3 z-10 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-md"
           style={{
-            backgroundColor: `${colors.background}E6`,
-            color: colors.text,
+            backgroundColor: isBundle && !soldOut ? colors.accent : `${colors.background}E6`,
+            color: isBundle && !soldOut ? '#fff' : colors.text,
             backdropFilter: 'blur(6px)'
           }}
         >
-          {category?.name || 'General'}
+          {soldOut ? 'Agotado' : isBundle ? 'Combo' : category?.name || 'General'}
         </span>
 
         {imageUrl ? (
@@ -582,11 +717,18 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
           className="mt-auto pt-3 border-t flex items-center justify-between"
           style={{ borderColor: `${colors.text}1A` }}
         >
-          <span
-            className="font-bold text-lg"
-            style={{ color: colors.accent }}
-          >
-            ${(product.price / 100).toFixed(2)}
+          <span className="flex flex-col">
+            <span
+              className="font-bold text-lg"
+              style={{ color: colors.accent }}
+            >
+              ${(product.price / 100).toFixed(2)}
+            </span>
+            {savings > 0 && (
+              <span className="text-[10px] font-bold" style={{ color: colors.text }}>
+                Ahorras {money(savings)}
+              </span>
+            )}
           </span>
 
           {/* 🔥 lógica original respetada */}
@@ -601,7 +743,7 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
               color: colors.accent,
             }}
           >
-            Comprar
+            {soldOut ? 'Agotado' : isBundle ? 'Armar combo' : 'Comprar'}
           </button>
         </div>
       </div>

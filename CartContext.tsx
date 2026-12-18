@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import type { BundleSelection } from './utils/bundle';
 
 // --- TIPOS ---
 export interface CartItem {
@@ -15,6 +16,8 @@ export interface CartItem {
   uuid: string;
   variant_name: string;
 };
+  /** Solo combos: la medida/talla elegida para cada pieza. */
+  bundleSelections?: BundleSelection[];
 }
 
 interface CartContextType {
@@ -34,6 +37,7 @@ interface CartContextType {
     variant_name: string;
     price_override?: number;
   };
+  bundleSelections?: BundleSelection[];
 }) => void;
 
 removeFromCart: (uuid: string, variantUuid?: string) => void;
@@ -132,7 +136,8 @@ const addToCart = (product: any) => {
               uuid: variant.uuid,
               variant_name: variant.variant_name
             }
-          : undefined
+          : undefined,
+        ...(Array.isArray(product.bundleSelections) ? { bundleSelections: product.bundleSelections } : {})
       }
     ];
   });
