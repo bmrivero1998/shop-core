@@ -13,6 +13,16 @@ import {
   ChevronLeft,
   Share2
 } from 'lucide-react';
+import { BundlePicker, BundleSavings } from './components/BundlePicker';
+import {
+  bundleItemsOf,
+  bundleLabel,
+  bundleSavings,
+  bundleVariantUuid,
+  isBundleProduct,
+  missingSlots,
+  toSelections,
+} from './utils/bundle';
 
 
 export const ProductDetailPage = () => {
@@ -26,6 +36,9 @@ export const ProductDetailPage = () => {
   const [qty, setQty] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState<any>(null);
   const [currentImage, setCurrentImage] = useState(0);
+  /** Combos: talla elegida por pieza (slot_id → uuid de la talla). */
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
+  const [showMissing, setShowMissing] = useState(false);
 
   useEffect(() => {
     const fetchProduct = async () => {
@@ -38,6 +51,8 @@ export const ProductDetailPage = () => {
         
         const fetchedProduct = response.data;
         setProduct(fetchedProduct);
+        setChosen({});
+        setShowMissing(false);
 
         // Lógica de pre-selección: si el uuid de la URL es una variante, la marcamos
         if (fetchedProduct.uuid !== uuid && fetchedProduct.variants) {
@@ -78,9 +93,33 @@ export const ProductDetailPage = () => {
   );
 
   const images = product.images?.split(",").filter(Boolean) || [];
-  const finalPrice = selectedVariant?.price_override > 0 ? selectedVariant.price_override : product.price;
+  const isBundle = isBundleProduct(product);
+  const bundleItems = isBundle ? bundleItemsOf(product) : [];
+  const bundleSoldOut = isBundle && product.bundle_available === false;
+  const missing = isBundle ? missingSlots(bundleItems, chosen) : [];
+  const savings = isBundle ? bundleSavings(product) : 0;
+  const finalPrice = !isBundle && selectedVariant?.price_override > 0 ? selectedVariant.price_override : product.price;
 
   const handleAction = (goToCheckout: boolean) => {
+    if (isBundle) {
+      if (bundleSoldOut) return;
+      if (missing.length > 0) {
+        setShowMissing(true);
+        document.getElementById('shop-bundle-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const selections = toSelections(bundleItems, chosen);
+      addToCart({
+        ...product,
+        quantity: qty,
+        price: product.price,
+        bundleSelections: selections,
+        selectedVariant: { uuid: bundleVariantUuid(selections), variant_name: bundleLabel(bundleItems, selections) },
+      });
+      if (goToCheckout) navigate('/checkout');
+      else setIsOpen(true);
+      return;
+    }
     addToCart({
       ...product,
       quantity: qty,
@@ -147,15 +186,32 @@ export const ProductDetailPage = () => {
               <span className="text-sm font-bold text-(--shop-subtle) bg-(--shop-surface-2) px-2 py-1 rounded">
                 {product.currency?.toUpperCase() || 'MXN'}
               </span>
+              {isBundle && (
+                <span className="rounded bg-(--shop-accent) px-2 py-1 text-xs font-black uppercase tracking-widest text-(--shop-on-accent)">
+                  Combo
+                </span>
+              )}
             </div>
+            {isBundle && <BundleSavings compareAt={product.compare_at_price} savings={savings} className="text-base" />}
           </div>
 
           <p className="text-(--shop-muted) leading-relaxed text-lg">
             {product.description}
           </p>
 
+          {/* Combo: una talla por pieza */}
+          {isBundle && (
+            <BundlePicker
+              id="shop-bundle-picker"
+              items={bundleItems}
+              chosen={chosen}
+              missing={showMissing ? missing.map((m) => m.slot_id) : []}
+              onChoose={(slot, v) => setChosen((c) => ({ ...c, [slot]: v }))}
+            />
+          )}
+
           {/* Selector de Variantes */}
-          {product.variants?.length > 0 && (
+          {!isBundle && product.variants?.length > 0 && (
             <div className="space-y-4">
               <label className="text-sm font-black uppercase tracking-widest text-(--shop-subtle)">
                 Opciones disponibles
@@ -192,17 +248,19 @@ export const ProductDetailPage = () => {
           <div className="hidden md:grid grid-cols-2 gap-4 pt-4">
             <button
               onClick={() => handleAction(false)}
-              className="flex items-center justify-center gap-3 py-5 rounded-2xl font-black border-2 transition-all hover:bg-(--shop-surface-2) active:scale-95 border-(--shop-accent) text-(--shop-accent)"
+              disabled={bundleSoldOut}
+              className="flex items-center justify-center gap-3 py-5 rounded-2xl font-black border-2 transition-all enabled:hover:bg-(--shop-surface-2) enabled:active:scale-95 disabled:opacity-50 border-(--shop-accent) text-(--shop-accent)"
             >
               <ShoppingCart size={22} />
               Añadir
             </button>
             <button
               onClick={() => handleAction(true)}
-              className="flex items-center justify-center gap-3 py-5 rounded-2xl font-black text-(--shop-on-accent) transition-all shadow-xl hover:opacity-90 active:scale-95 bg-(--shop-accent)"
+              disabled={bundleSoldOut}
+              className="flex items-center justify-center gap-3 py-5 rounded-2xl font-black text-(--shop-on-accent) transition-all shadow-xl enabled:hover:opacity-90 enabled:active:scale-95 disabled:opacity-50 bg-(--shop-accent)"
             >
               <CreditCard size={22} />
-              Comprar ahora
+              {bundleSoldOut ? 'Agotado' : 'Comprar ahora'}
             </button>
           </div>
         </div>
@@ -212,16 +270,19 @@ export const ProductDetailPage = () => {
       <div className="md:hidden fixed bottom-0 inset-x-0 bg-(--shop-surface) border-t border-(--shop-line) p-4 pb-8 z-50 flex gap-3">
         <button
           onClick={() => handleAction(false)}
-          className="flex-1 flex items-center justify-center py-4 rounded-2xl font-black border-2 active:scale-95 transition-transform border-(--shop-accent) text-(--shop-accent)"
+          disabled={bundleSoldOut}
+          aria-label="Agregar al carrito"
+          className="flex-1 flex items-center justify-center py-4 rounded-2xl font-black border-2 enabled:active:scale-95 disabled:opacity-50 transition-transform border-(--shop-accent) text-(--shop-accent)"
         >
           <ShoppingCart size={20} />
         </button>
         <button
           onClick={() => handleAction(true)}
-          className="flex-[3] flex items-center justify-center gap-3 py-4 rounded-2xl font-black text-(--shop-on-accent) shadow-lg active:scale-95 transition-transform bg-(--shop-accent)"
+          disabled={bundleSoldOut}
+          className="flex-[3] flex items-center justify-center gap-3 py-4 rounded-2xl font-black text-(--shop-on-accent) shadow-lg enabled:active:scale-95 disabled:opacity-50 transition-transform bg-(--shop-accent)"
         >
           <CreditCard size={20} />
-          Comprar ahora
+          {bundleSoldOut ? 'Agotado' : isBundle && missing.length > 0 ? 'Elegir tallas' : 'Comprar ahora'}
         </button>
       </div>
 

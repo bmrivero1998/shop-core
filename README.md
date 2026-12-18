@@ -84,3 +84,8 @@ git push origin [tu-rama]
 El archivo src/shop/config.ts es el único que debe ser modificado por instancia.
 
 No subir cambios de config.ts al repositorio shop-core a menos que sea para actualizar la estructura base. Los valores específicos del cliente (como el PROJECT_UUID) deben manejarse con cuidado para no sobreescribir otras tiendas.
+
+5. Barra de anuncio y combos
+
+- `components/AnnouncementBar.tsx`: franja fija arriba del sitio que se prende y se escribe desde MetriTrak (Configuración de la tienda). Se monta una vez en el layout del sitio, dentro del Router. Mientras se ve publica su alto en `--shop-ann-h` (en `<html>`); el navbar fijo del sitio debe usar `top: var(--shop-ann-h, 0px)`. Por defecto empuja `<body>` con padding-top; si el sitio hace scroll dentro de su propio `<main>`, usar `<AnnouncementBar pushBody={false} />` y sumar la variable en el layout.
+- Combos: un producto con `is_bundle` se arma en el modal de la tienda o en la página de producto (`components/BundlePicker.tsx`), eligiendo la talla de cada pieza. En el carrito se guarda con `bundleSelections` y al pagar se manda `bundle_selections` (ver `utils/bundle.ts`). Nunca agregar un combo al carrito sin tallas: llevar al cliente a la tienda o a `/store/:uuid`.
