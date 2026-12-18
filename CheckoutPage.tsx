@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import axios from 'axios';
+import { checkoutLine } from './utils/bundle';
 import { useCart } from './CartContext';
 import { STORE_CONFIG } from './config';
 import { useCheckout } from './hooks/useCheckout';
@@ -80,11 +81,8 @@ export const CheckoutPage = () => {
       try {
         const payload = {
   project_uuid: STORE_CONFIG.PROJECT_UUID,
-  items: cart.map((item) => ({
-    uuid: item.uuid,
-    quantity: item.quantity,
-    variant_uuid: item.selectedVariant?.uuid || null 
-  })),
+  // Combos llevan bundle_selections (la medida de cada pieza); lo demás igual que antes.
+  items: cart.map(checkoutLine),
 
   customer_data: {
     name: customerData.name,

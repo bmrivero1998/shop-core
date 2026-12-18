@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useCart } from '../CartContext';
 import { STORE_CONFIG } from '../config';
+import { isBundleLine } from '../utils/bundle';
 
 // --- TIPOS ---
 export interface AddressData {
@@ -88,7 +89,7 @@ export const useCheckout = () => {
   
   const handleWhatsAppQuote = () => {
     const cp = customerData.billing_address.postal_code || 'N/A';
-    const itemsList = cart.map(i => `- ${i.name} (x${i.quantity})`).join('\n');
+    const itemsList = cart.map(i => `- ${i.name}${isBundleLine(i) && i.selectedVariant ? ` [${i.selectedVariant.variant_name}]` : ''} (x${i.quantity})`).join('\n');
     const totalFmt = (cartTotal / 100).toFixed(2);
     
     const mensaje = `Hola, quiero cotizar un pedido especial:\n\n` +
