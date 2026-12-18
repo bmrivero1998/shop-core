@@ -88,7 +88,7 @@ export const useCheckout = () => {
   
   const handleWhatsAppQuote = () => {
     const cp = customerData.billing_address.postal_code || 'N/A';
-    const itemsList = cart.map(i => `- ${i.name} (x${i.quantity})`).join('\n');
+    const itemsList = cart.map(i => `- ${i.name}${i.selectedVariant?.variant_name ? ` [${i.selectedVariant.variant_name}]` : ''} (x${i.quantity})`).join('\n');
     const totalFmt = (cartTotal / 100).toFixed(2);
     
     const mensaje = `Hola, quiero cotizar un pedido especial:\n\n` +
