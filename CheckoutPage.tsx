@@ -6,6 +6,7 @@ import { useCheckout } from './hooks/useCheckout';
 import { useCarrierQuotes } from './hooks/useCarrierQuotes';
 import { useShippingSelection } from './hooks/useShippingSelection';
 import { isInsuranceOffered } from './utils/checkoutTotals';
+import { checkoutLine } from './utils/bundle';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -80,11 +81,8 @@ export const CheckoutPage = () => {
       try {
         const payload = {
           project_uuid: STORE_CONFIG.PROJECT_UUID,
-          items: cart.map((item) => ({
-            uuid: item.uuid,
-            quantity: item.quantity,
-            variant_uuid: item.selectedVariant?.uuid || null 
-          })),
+          // Combos: variant_uuid null + bundle_selections (la talla de cada pieza).
+          items: cart.map(checkoutLine),
           customer_data: {
             name: customerData.name,
             email: customerData.email,

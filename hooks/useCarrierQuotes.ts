@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { checkoutLine } from '../utils/bundle';
 import { STORE_CONFIG } from '../config';
 import type { ProjectConfig } from '../interfaces/config.interface';
 import type { useCheckout } from './useCheckout';
@@ -55,7 +56,7 @@ export function useCarrierQuotes(checkout: ReturnType<typeof useCheckout>, dbCon
           `${STORE_CONFIG.API_URL}/shipping/quote`,
           {
             project_uuid: STORE_CONFIG.PROJECT_UUID,
-            items: cart.map((i) => ({ uuid: i.uuid, quantity: i.quantity, variant_uuid: i.selectedVariant?.uuid || undefined })),
+            items: cart.map(checkoutLine),
             destination: { country, state: a.state, city: a.city, postal_code: a.postal_code },
           },
           { signal: ctrl.signal, timeout: 20000 },

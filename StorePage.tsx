@@ -20,6 +20,16 @@ import {
 } from 'lucide-react';
 import { ALL_CATEGORIES, type Category } from './data/category';
 import { createPortal } from 'react-dom';
+import { BundlePicker, BundleSavings } from './components/BundlePicker';
+import {
+  bundleItemsOf,
+  bundleLabel,
+  bundleSavings,
+  bundleVariantUuid,
+  isBundleProduct,
+  missingSlots,
+  toSelections,
+} from './utils/bundle';
 
 // --- TIPOS ---
 export interface Variants {
@@ -44,6 +54,11 @@ type Product = {
   category_id?: string;
   description?: string;
   variants?: Variants[];
+  /** Combos: piezas, precio de las piezas por separado y si queda alguno. */
+  is_bundle?: boolean;
+  bundle_items?: unknown[];
+  compare_at_price?: number;
+  bundle_available?: boolean;
 };
 
 // --- MODAL DE DETALLE ---
@@ -62,12 +77,17 @@ const ProductModal = ({
   const [qty, setQty] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState<Variants | null>(null);
   const [isImageZoomed, setIsImageZoomed] = useState(false);
+  /** Combos: talla elegida por pieza (slot_id → uuid de la talla). */
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
+  const [showMissing, setShowMissing] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setQty(1);
       setCurrentImageIndex(0);
       setSelectedVariant(null);
+      setChosen({});
+      setShowMissing(false);
       setIsImageZoomed(false);
       document.body.style.overflow = "hidden";
     } else {
@@ -89,12 +109,20 @@ const ProductModal = ({
     (c) => c.id === product.category_id
   );
 
-  const isFashion = category?.group === "Moda y Accesorios";
+  const isBundle = isBundleProduct(product);
+  const bundleItems = isBundle ? bundleItemsOf(product) : [];
+  const bundleSoldOut = isBundle && product.bundle_available === false;
+  const missing = isBundle ? missingSlots(bundleItems, chosen) : [];
+  const savings = isBundle ? bundleSavings(product) : 0;
 
-  const availableVariants: Variants[] =
-    product.variants?.filter(
-      (v) => v.is_available && !v.is_deleted
-    ) || [];
+  // En los combos la talla se elige aquí mismo, por pieza: no aplica el aviso de WhatsApp.
+  const isFashion = !isBundle && category?.group === "Moda y Accesorios";
+
+  const availableVariants: Variants[] = isBundle
+    ? []
+    : product.variants?.filter(
+        (v) => v.is_available && !v.is_deleted
+      ) || [];
 
   const hasVariants = availableVariants.length > 0;
 
@@ -105,11 +133,29 @@ const ProductModal = ({
     cartCurrency.toLowerCase() !== product.currency.toLowerCase();
 
   const finalPrice =
-    selectedVariant && selectedVariant.price_override > 0
+    !isBundle && selectedVariant && selectedVariant.price_override > 0
       ? selectedVariant.price_override
       : product.price;
 
   const handleAddToCart = () => {
+    if (isBundle) {
+      if (bundleSoldOut) return;
+      if (missing.length > 0) {
+        setShowMissing(true);
+        document.getElementById('shop-bundle-picker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const selections = toSelections(bundleItems, chosen);
+      addToCart({
+        ...product,
+        quantity: qty,
+        price: product.price,
+        bundleSelections: selections,
+        selectedVariant: { uuid: bundleVariantUuid(selections), variant_name: bundleLabel(bundleItems, selections) },
+      });
+      onClose();
+      return;
+    }
     addToCart({
       ...product,
       quantity: qty,
@@ -208,7 +254,7 @@ const ProductModal = ({
             {/* HEADER */}
             <div>
               <span className="text-[10px] md:text-xs uppercase tracking-[0.15em] font-black text-(--shop-accent)">
-                {category?.name || "Producto"}
+                {isBundle ? "Combo" : category?.name || "Producto"}
               </span>
 
               <h2 className="font-bold mt-1 !font-(family-name:--shop-font) !text-(--shop-text) text-[clamp(1.25rem,5vw,1.5rem)] leading-7 md:leading-8">
@@ -218,21 +264,41 @@ const ProductModal = ({
               <div className="text-lg md:text-xl font-bold mt-2 text-(--shop-accent)">
                 ${(finalPrice / 100).toFixed(2)} {product.currency}
               </div>
+              {isBundle && (
+                <BundleSavings compareAt={product.compare_at_price} savings={savings} className="mt-1 text-xs md:text-sm" />
+              )}
             </div>
 
             {/* Botón Agregar - ANTES de variantes (mobile-first) */}
             <button
-              disabled={currencyMismatch || !isAllSelected}
+              disabled={currencyMismatch || (isBundle ? bundleSoldOut : !isAllSelected)}
               onClick={handleAddToCart}
               className="w-full py-3 md:py-3.5 font-bold rounded-xl transition-all duration-200 bg-(--shop-accent) text-(--shop-on-accent) text-[clamp(0.875rem,3.5vw,1rem)] leading-5 md:leading-6 shadow-[0_4px_12px_rgba(0,0,0,0.15)] enabled:hover:scale-[1.02] disabled:opacity-50"
             >
               <span className="flex items-center justify-center gap-2">
                 <ShoppingCart size={18} />
-                {hasVariants && !selectedVariant
-                  ? "Elige variante"
-                  : "Agregar al carrito"}
+                {isBundle
+                  ? bundleSoldOut
+                    ? "Agotado"
+                    : missing.length > 0
+                      ? "Elige las tallas"
+                      : "Agregar al carrito"
+                  : hasVariants && !selectedVariant
+                    ? "Elige variante"
+                    : "Agregar al carrito"}
               </span>
             </button>
+
+            {/* COMBO: una talla por pieza */}
+            {isBundle && (
+              <BundlePicker
+                id="shop-bundle-picker"
+                items={bundleItems}
+                chosen={chosen}
+                missing={showMissing ? missing.map((m) => m.slot_id) : []}
+                onChoose={(slot, v) => setChosen((c) => ({ ...c, [slot]: v }))}
+              />
+            )}
 
             {/* VARIANTS */}
             {hasVariants && (
@@ -334,6 +400,9 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
   }
 
   const category = ALL_CATEGORIES.find(c => c.id === product.category_id);
+  const isBundle = isBundleProduct(product);
+  const soldOut = isBundle && product.bundle_available === false;
+  const savings = isBundle ? bundleSavings(product) : 0;
 
   return (
     <div
@@ -345,9 +414,15 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
         
         {/* Categoría */}
         <span
-          className="absolute top-3 left-3 z-10 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-md bg-(--shop-surface)/85 text-(--shop-text) backdrop-blur-[6px]"
+          className={`absolute top-3 left-3 z-10 text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-md backdrop-blur-[6px] ${
+            soldOut
+              ? 'bg-(--shop-surface)/85 text-(--shop-subtle)'
+              : isBundle
+                ? 'bg-(--shop-accent) text-(--shop-on-accent)'
+                : 'bg-(--shop-surface)/85 text-(--shop-text)'
+          }`}
         >
-          {category?.name || 'General'}
+          {soldOut ? 'Agotado' : isBundle ? 'Combo' : category?.name || 'General'}
         </span>
 
         {imageUrl ? (
@@ -393,8 +468,11 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
 
         {/* Footer */}
         <div className="mt-auto pt-3 border-t flex items-center justify-between border-(--shop-text)/10">
-          <span className="font-bold text-lg text-(--shop-accent)">
-            ${(product.price / 100).toFixed(2)}
+          <span className="flex flex-col">
+            <span className="font-bold text-lg text-(--shop-accent)">
+              ${(product.price / 100).toFixed(2)}
+            </span>
+            {isBundle && <BundleSavings compareAt={product.compare_at_price} savings={savings} className="text-[10px] leading-tight" />}
           </span>
 
           {/* 🔥 lógica original respetada */}
@@ -405,7 +483,7 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
             }}
             className="text-[10px] font-bold px-3 py-1 rounded-md uppercase tracking-wide transition-all bg-(--shop-accent)/12 text-(--shop-accent)"
           >
-            Comprar
+            {soldOut ? 'Agotado' : isBundle ? 'Armar combo' : 'Comprar'}
           </button>
         </div>
       </div>
