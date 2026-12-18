@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useCart } from './CartContext';
 import { STORE_CONFIG } from './config';
 import { useCheckout } from './hooks/useCheckout';
+import { checkoutLine } from './utils/bundle';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
 import { CheckoutProgress } from './components/Checkout/CheckoutProgress';
@@ -47,7 +48,8 @@ export const CheckoutPage = () => {
         const { data } = await axios.get(
           `${STORE_CONFIG.API_URL}/projects_config/${STORE_CONFIG.PROJECT_UUID}/config`
         );
-        setDbConfig(data);
+        // Acepta la config directa o envuelta en { success, data }.
+        setDbConfig(data?.data ?? data);
       } catch (error) {
         console.error('Error loading config:', error);
       } finally {
@@ -73,11 +75,8 @@ export const CheckoutPage = () => {
       try {
         const payload = {
           project_uuid: STORE_CONFIG.PROJECT_UUID,
-          items: cart.map((item) => ({
-            uuid: item.uuid,
-            quantity: item.quantity,
-            variant_uuid: item.selectedVariant?.uuid || null 
-          })),
+          // Combos llevan bundle_selections (talla de cada pieza); lo demás va igual que antes.
+          items: cart.map(checkoutLine),
           customer_data: {
             name: customerData.name,
             email: customerData.email,
