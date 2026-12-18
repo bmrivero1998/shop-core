@@ -18,6 +18,16 @@ import {
   Loader2
 } from 'lucide-react';
 import { ALL_CATEGORIES, type Category } from './data/category';
+import {
+  bundleComplete,
+  bundleLabel,
+  bundleSavings,
+  bundleVariantUuid,
+  isBundleProduct,
+  isVariantAvailable,
+  toSelections,
+  type BundleItem
+} from './utils/bundle';
 
 // --- CONSTANTES DE TEMA ---
 const { colors, ui } = STORE_CONFIG.theme;
@@ -53,7 +63,14 @@ type Product = {
   category_id?: string;
   description?: string;
   variants?: Variants[];
+  // Combos (paquetes): el cliente elige la talla de cada pieza.
+  is_bundle?: boolean;
+  bundle_items?: BundleItem[];
+  compare_at_price?: number;
+  bundle_available?: boolean;
 };
+
+const money = (cents: number) => `$${((Number(cents) || 0) / 100).toFixed(2)}`;
 
 // --- MODAL DE DETALLE ---
 // --- MODAL DE DETALLE ---
@@ -71,12 +88,17 @@ const ProductModal = ({
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [qty, setQty] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState<Variants | null>(null);
+  /** Combos: talla elegida por pieza (slot_id → uuid de la talla). */
+  const [chosen, setChosen] = useState<Record<string, string | undefined>>({});
+  const [showPick, setShowPick] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setQty(1);
       setCurrentImageIndex(0);
       setSelectedVariant(null);
+      setChosen({});
+      setShowPick(false);
     }
   }, [isOpen, product]);
 
@@ -96,8 +118,15 @@ const ProductModal = ({
 
   const isFashion = category?.group === 'Moda y Accesorios';
 
+  // Combo: una talla por pieza; no usa las variantes normales.
+  const isBundle = isBundleProduct(product);
+  const bundleItems: BundleItem[] = isBundle ? product.bundle_items! : [];
+  const bundleSoldOut = isBundle && product.bundle_available === false;
+  const savings = isBundle ? bundleSavings(product) : 0;
+  const bundleMissing = isBundle && !bundleComplete(bundleItems, chosen);
+
   // 🔥 Variantes reales del backend
-  const availableVariants: Variants[] =
+  const availableVariants: Variants[] = isBundle ? [] :
     product.variants?.filter(
       (v) => v.is_available && !v.is_deleted
     ) || [];
@@ -120,6 +149,27 @@ const ProductModal = ({
       : product.price;
 
   const handleAddToCart = () => {
+    if (isBundle) {
+      if (bundleSoldOut) return;
+      // Sin talla en alguna pieza no se agrega: se marca qué falta.
+      if (bundleMissing) {
+        setShowPick(true);
+        document.getElementById('hd-bundle')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const selections = toSelections(bundleItems, chosen);
+      addToCart({
+        ...product,
+        quantity: qty,
+        price: product.price,
+        bundleSelections: selections,
+        // Variante sintética: el carrito junta/separa combos por sus tallas.
+        selectedVariant: { uuid: bundleVariantUuid(selections), variant_name: bundleLabel(bundleItems, selections) }
+      });
+      onClose();
+      return;
+    }
+
     addToCart({
       ...product,
       quantity: qty,
@@ -129,6 +179,8 @@ const ProductModal = ({
 
     onClose();
   };
+
+  const addDisabled = currencyMismatch || !isAllSelected || bundleSoldOut;
 
   return (
     <div className="fixed inset-0 z-[200] flex items-end md:items-center justify-center md:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -184,7 +236,7 @@ const ProductModal = ({
         <div className="w-full flex-1 md:w-[55%] flex flex-col bg-white overflow-hidden min-h-0">
           <div className="flex-1 overflow-y-auto p-5 md:p-8">
             <span className="text-xs font-black uppercase tracking-[0.2em]" style={theme.primary}>
-              {category?.name || 'General'}
+              {isBundle ? 'Combo' : category?.name || 'General'}
             </span>
 
             <h2
@@ -204,7 +256,83 @@ const ProductModal = ({
               <span className="text-xs font-bold uppercase" style={theme.primary}>
                 {product.currency}
               </span>
+              {savings > 0 && (
+                <>
+                  <s className="text-sm font-bold text-gray-400">{money(product.compare_at_price!)}</s>
+                  <span className="text-[10px] font-black uppercase tracking-widest px-2 py-1 rounded-md text-white self-center" style={theme.accentBg}>
+                    Ahorras {money(savings)}
+                  </span>
+                </>
+              )}
             </div>
+
+            {/* COMBO: una talla por cada pieza */}
+            {isBundle && (
+              <div id="hd-bundle" className="mb-5">
+                <div className="flex items-baseline justify-between gap-2 mb-3">
+                  <p className="text-[10px] font-black uppercase tracking-widest" style={{ ...theme.primary, margin: 0 }}>
+                    Arma tu combo
+                  </p>
+                  {showPick && bundleMissing && (
+                    <p role="alert" className="text-[10px] font-black uppercase tracking-widest text-red-600" style={{ margin: 0 }}>
+                      Elige la talla de cada pieza
+                    </p>
+                  )}
+                </div>
+                <ol className="space-y-3" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                  {bundleItems.map((item, idx) => {
+                    const needs = item.variants.length > 0;
+                    const missing = showPick && needs && !chosen[item.slot_id];
+                    return (
+                      <li
+                        key={item.slot_id}
+                        className={`p-3 rounded-xl border-2 ${missing ? 'border-red-300 bg-red-50' : 'border-gray-100 bg-gray-50'}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold uppercase tracking-tight" style={{ ...theme.primary, margin: 0 }}>
+                            <span style={theme.accent}>{idx + 1}.</span> {item.name}
+                          </p>
+                          {!needs && (
+                            <span className="text-[9px] font-black uppercase tracking-widest bg-white border border-gray-200 text-gray-500 px-2 py-0.5 rounded">
+                              Incluido
+                            </span>
+                          )}
+                        </div>
+                        {needs && (
+                          <div className="flex flex-wrap gap-2 mt-2" role="radiogroup" aria-label={`Talla de ${item.name}`}>
+                            {item.variants.map((v) => {
+                              const ok = isVariantAvailable(v);
+                              const active = chosen[item.slot_id] === v.uuid;
+                              return (
+                                <button
+                                  key={v.uuid}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={active}
+                                  disabled={!ok}
+                                  title={ok ? undefined : 'Agotado'}
+                                  onClick={() => setChosen((c) => ({ ...c, [item.slot_id]: v.uuid }))}
+                                  className={`px-3 py-1.5 text-xs font-bold border-2 rounded-xl transition ${
+                                    !ok
+                                      ? 'bg-white border-gray-100 text-gray-300 line-through cursor-not-allowed'
+                                      : active
+                                        ? 'text-white border-black bg-black'
+                                        : 'bg-white border-gray-100 hover:border-gray-300'
+                                  }`}
+                                  style={ok && !active ? theme.primary : undefined}
+                                >
+                                  {v.variant_name}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
 
             {/* 🔥 VARIANTES SIMPLES */}
             {hasVariants && (
@@ -284,26 +412,28 @@ const ProductModal = ({
             </div>
 
             <button
-              disabled={
-                currencyMismatch || !isAllSelected
-              }
+              disabled={addDisabled}
               id={`btn_tracking_addtocart_${product.uuid}`}
               onClick={handleAddToCart}
               className={`w-full py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition flex items-center justify-center gap-3 shadow-xl hover:scale-[1.02] active:scale-[0.98] ${
-                currencyMismatch || !isAllSelected
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed shadow-none'
+                addDisabled || bundleMissing
+                  ? 'bg-gray-100 text-gray-400 shadow-none'
                   : 'text-white'
-              }`}
+              } ${addDisabled ? 'cursor-not-allowed' : ''}`}
               style={
-                currencyMismatch || !isAllSelected
+                addDisabled || bundleMissing
                   ? undefined
                   : theme.accentBg
               }
             >
               <ShoppingBag size={18} />
-              {hasVariants && !selectedVariant
-                ? 'Selecciona una variante'
-                : STORE_CONFIG.text.addToCart}
+              {bundleSoldOut
+                ? STORE_CONFIG.text.outOfStock
+                : bundleMissing
+                  ? 'Elige las tallas'
+                  : hasVariants && !selectedVariant
+                    ? 'Selecciona una variante'
+                    : STORE_CONFIG.text.addToCart}
             </button>
           </div>
         </div>
@@ -316,6 +446,10 @@ const ProductModal = ({
 // --- TARJETA DE PRODUCTO ---
 const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Product) => void }) => {
   const mainImg = product.images?.split(',')[0] || 'https://via.placeholder.com/400';
+  // Un combo nunca se agrega directo: la tarjeta abre el detalle para elegir tallas.
+  const isBundle = isBundleProduct(product);
+  const soldOut = isBundle && product.bundle_available === false;
+  const savings = isBundle ? bundleSavings(product) : 0;
   
   return (
     <div 
@@ -325,15 +459,24 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
         style={{ borderRadius: ui.borderRadius }}
     >
       <div className="relative aspect-[4/5] overflow-hidden bg-gray-100">
+        {isBundle ? (
+          <span
+            className={`absolute top-3 left-3 px-2 py-1 text-[9px] font-black uppercase tracking-widest z-10 rounded-md shadow-sm text-white ${soldOut ? 'bg-gray-500' : ''}`}
+            style={soldOut ? undefined : theme.accentBg}
+          >
+            {soldOut ? STORE_CONFIG.text.outOfStock : 'Combo'}
+          </span>
+        ) : (
         <span className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm px-2 py-1 text-[9px] font-black uppercase tracking-widest z-10 rounded-md shadow-sm" style={theme.primary}>
             {ALL_CATEGORIES.find(c => c.id === product.category_id)?.name || 'General'}
         </span>
+        )}
         <img src={mainImg} alt={product.name} className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700" />
         
         {/* Quick Add Overlay (Desktop) */}
         <div className="absolute inset-x-0 bottom-0 p-4 translate-y-full group-hover:translate-y-0 transition-transform duration-300 hidden md:block">
             <button className="w-full bg-black text-white py-3 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg">
-                Ver Detalles
+                {isBundle && !soldOut ? 'Armar combo' : 'Ver Detalles'}
             </button>
         </div>
       </div>
@@ -342,6 +485,12 @@ const ProductCard = ({ product, onOpen }: { product: Product, onOpen: (p: Produc
         <h3 className="font-bold text-sm uppercase tracking-tight leading-snug line-clamp-2 mb-3 transition-colors" style={theme.primary}>
             {product.name}
         </h3>
+        {savings > 0 && (
+          <p className="text-[10px] font-black uppercase tracking-widest mb-2" style={{ ...theme.accent, margin: '0 0 0.5rem' }}>
+            Ahorras {money(savings)}{' '}
+            <s className="text-gray-400 font-bold">{money(product.compare_at_price!)}</s>
+          </p>
+        )}
         <div className="mt-auto flex items-center justify-between border-t border-gray-50 pt-3">
           <span className="font-black text-lg" style={theme.accent}>${(product.price/100).toFixed(2)}</span>
           <span className="text-[10px] font-bold bg-gray-100 px-2 py-1 rounded uppercase" style={theme.primary}>{product.currency}</span>
@@ -397,7 +546,11 @@ export const StorePage = () => {
       </nav>
 
       {/* 2. BARRA DE HERRAMIENTAS STICKY (Search + Filtros) */}
-      <div className="bg-white/95 backdrop-blur-md border-b sticky top-16 z-[30] px-4 py-3 shadow-sm transition-all">
+      <div
+        className="bg-white/95 backdrop-blur-md border-b sticky top-16 z-[30] px-4 py-3 shadow-sm transition-all"
+        // Si la barra de anuncio está visible, la barra de búsqueda se recorre debajo de ella.
+        style={{ top: 'calc(4rem + var(--lm-ann-h, 0px))' }}
+      >
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row gap-3 items-center justify-between">
           
           {/* Input Búsqueda */}
