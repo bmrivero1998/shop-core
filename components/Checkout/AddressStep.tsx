@@ -46,7 +46,7 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
   // El seguro va solo sobre lo que se envía (no sobre boletos/accesos), igual que el backend.
   const insuranceAmount = calculateInsurance(sel.shippableSubtotal, dbConfig, true);
 
-  const asksCity = !!quotes?.enabled || !sel.needsAddress;
+  const asksCity = !!quotes?.enabled || sel.ownShippingOnly || !sel.needsAddress;
 
   const validate = (): Errors => {
     const e: Errors = {};

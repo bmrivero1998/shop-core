@@ -24,12 +24,12 @@ interface Props {
 export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destinationCountry, insuranceOptIn, shipping }) => {
   const [open, setOpen] = useState(false);
   const subtotal = cart.reduce((a, i) => a + i.price * i.quantity, 0);
-  const { requiresShipping, shippableSubtotal, rateSubtotal, allFreeShipping } = cartShipping(cart);
+  const { requiresShipping, shippableSubtotal, rateSubtotal, allFreeShipping, ownShippingOnly } = cartShipping(cart);
   // Solo boletos/accesos: no hay fila de envío.
   const isPhysical = STORE_CONFIG.businessType === 'physical' && requiresShipping;
   const useOptions = !!shipping?.useOptions;
   const t = computeCheckoutTotals({
-    subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn, shippableSubtotal, requiresShipping, rateSubtotal, allFreeShipping,
+    subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn, shippableSubtotal, requiresShipping, rateSubtotal, allFreeShipping, ownShippingOnly,
     ...(useOptions ? { destination: shipping!.destination, selectedOption: shipping!.selected, weightGrams: shipping!.weightGrams } : {}),
   });
   // Si todo lleva envío gratis ya se sabe que cuesta 0, aunque falte la dirección.

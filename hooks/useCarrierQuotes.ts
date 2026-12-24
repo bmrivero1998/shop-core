@@ -34,7 +34,9 @@ export function useCarrierQuotes(checkout: ReturnType<typeof useCheckout>, dbCon
   const fulfillment = dbConfig?.fulfillment_mode ?? 'shipping';
   const wantsPickup = fulfillment === 'pickup' || (fulfillment === 'both' && deliveryMethod === 'pickup');
   // Solo se cotiza si hay algo que enviar (un carrito de solo boletos/accesos no pasa por paquetería).
-  const enabled = STORE_CONFIG.businessType === 'physical' && cartShipping(cart).requiresShipping && dbConfig?.shipping_mode === 'carriers' && !wantsPickup;
+  // Tampoco si todo lo manda la tienda por su cuenta.
+  const shipping = cartShipping(cart);
+  const enabled = STORE_CONFIG.businessType === 'physical' && shipping.requiresShipping && !shipping.ownShippingOnly && dbConfig?.shipping_mode === 'carriers' && !wantsPickup;
   const postal = normalizePostalCode(country, a.postal_code);
 
   const [state, setState] = useState<Omit<CarrierQuotes, 'enabled' | 'retry'>>(IDLE);

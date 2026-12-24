@@ -41,7 +41,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
 
   // Mismo total que cobra el backend (envío elegido, envío gratis, seguro opcional, boletos sin envío).
   const subtotal = cart.reduce((acc, i) => acc + i.price * i.quantity, 0);
-  const { requiresShipping, shippableSubtotal, rateSubtotal, allFreeShipping } = cartShipping(cart);
+  const { requiresShipping, shippableSubtotal, rateSubtotal, allFreeShipping, ownShippingOnly } = cartShipping(cart);
   const { total } = computeCheckoutTotals({
     subtotal,
     config: dbConfig,
@@ -51,6 +51,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
     requiresShipping,
     rateSubtotal,
     allFreeShipping,
+    ownShippingOnly,
     insuranceOptIn,
     ...(shipping?.useOptions ? { destination: shipping.destination, selectedOption: shipping.selected, weightGrams: shipping.weightGrams } : {}),
   });

@@ -223,6 +223,19 @@ export function freeCheapestOption(options: ShippingOption[]): ShippingOption[] 
   return [{ ...cheapest, price_cents: 0, free: true }, ...options.filter((o) => o.kind === 'pickup')];
 }
 
+/** Opción de los productos con envío gratis que el negocio manda por su cuenta. */
+export const OWN_OPTION_ID = 'own';
+
+/**
+ * Pedido que el negocio manda por su cuenta: una sola opción en 0, sin paquetería
+ * (espejo del backend). Solo dentro del país de la tienda. Recoger en tienda se conserva.
+ */
+export function ownShippingOptions(options: ShippingOption[], settings: { origin_country?: string | null; fulfillment_mode?: string | null }, country: string): ShippingOption[] {
+  const pickup = options.filter((o) => o.kind === 'pickup');
+  if (settings.fulfillment_mode === 'pickup' || country.toUpperCase() !== (settings.origin_country || 'MX').toUpperCase()) return pickup;
+  return [{ id: OWN_OPTION_ID, kind: 'flat', label: 'Envío gratis de la tienda', price_cents: 0, free: true }, ...pickup];
+}
+
 export function listShippingOptions(
   settings: ShippingSettings,
   dest: ShippingDestination,

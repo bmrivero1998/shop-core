@@ -6,6 +6,7 @@
  * "Pagar $X" mentían. Aquí se recalcula cada renglón (base + ajuste de variante, igual que el
  * backend) y se quitan los productos/variantes que ya no se venden.
  */
+import { lineShipsFree, lineShipsOwn } from './checkoutTotals';
 import type { CartItem } from '../CartContext';
 import { variantPrice } from './format';
 import { isBundleLine, type BundleItem } from './bundle';
@@ -17,7 +18,7 @@ export interface FreshProduct {
   currency?: string;
   is_active?: boolean | number;
   weight_grams?: number | null;
-  /** 0 = no se envía · 1 = se envía · 2 = se envía gratis. */
+  /** 0 = no se envía · 1 = se envía · 2 = envío gratis · 3 = envío gratis por cuenta de la tienda. */
   requires_shipping?: boolean | number | null;
   variants?: Array<{ uuid: string; variant_name?: string; price_override?: number; is_available?: boolean | number }>;
   is_bundle?: boolean;
@@ -75,12 +76,13 @@ export function refreshCart(cart: CartItem[], products: FreshProduct[], money: (
       price,
       weight_grams: p.weight_grams ?? null,
       requires_shipping: !(p.requires_shipping === false || p.requires_shipping === 0),
-      free_shipping: p.requires_shipping === 2,
+      free_shipping: lineShipsFree(p),
+      own_shipping: lineShipsOwn(p),
     };
     if (price !== item.price) {
       notices.push(`Actualizamos el precio de "${label}": ahora ${money(price, item.currency)} (antes ${money(item.price, item.currency)}).`);
       changed = true;
-    } else if (next.weight_grams !== item.weight_grams || next.requires_shipping !== item.requires_shipping || next.free_shipping !== (item.free_shipping === true)) {
+    } else if (next.weight_grams !== item.weight_grams || next.requires_shipping !== item.requires_shipping || next.free_shipping !== (item.free_shipping === true) || next.own_shipping !== (item.own_shipping === true)) {
       changed = true; // datos de envío al día, sin avisar
     }
     items.push(next);
