@@ -39,16 +39,16 @@ export interface CheckoutTotals {
   shippingReady: boolean;
 }
 
-type ShipLine = { price?: number; quantity: number; weight_grams?: number | null; requires_shipping?: boolean | number | null; free_shipping?: boolean; own_shipping?: boolean };
+type ShipLine = { price?: number; quantity: number; weight_grams?: number | null; requires_shipping?: boolean | number | null; free_shipping?: boolean; own_shipping?: boolean; free_shipping_by?: string | null };
 
 /** ¿Esta pieza se envía? Lo que no trae el dato se envía (como el backend). */
 export const lineShips = (i: ShipLine) => i.requires_shipping !== false && i.requires_shipping !== 0;
 
-/** ¿El negocio absorbe el envío de esta pieza? La API lo manda como `requires_shipping: 2` o `3`. */
-export const lineShipsFree = (i: Pick<ShipLine, 'requires_shipping' | 'free_shipping'>) => i.free_shipping === true || i.requires_shipping === 2 || i.requires_shipping === 3;
+/** ¿El negocio absorbe el envío de esta pieza? La API lo manda en `free_shipping_by` ('own' o 'envia'). */
+export const lineShipsFree = (i: Pick<ShipLine, 'free_shipping' | 'free_shipping_by'>) => i.free_shipping === true || i.free_shipping_by === 'own' || i.free_shipping_by === 'envia';
 
-/** Con envío gratis, ¿lo manda la tienda por su cuenta? (`requires_shipping: 3`: no se cotiza). */
-export const lineShipsOwn = (i: Pick<ShipLine, 'requires_shipping' | 'own_shipping'>) => i.own_shipping === true || i.requires_shipping === 3;
+/** Con envío gratis, ¿lo manda la tienda por su cuenta? (no se cotiza). */
+export const lineShipsOwn = (i: Pick<ShipLine, 'own_shipping' | 'free_shipping_by'>) => i.own_shipping === true || i.free_shipping_by === 'own';
 
 /** Peso total en gramos de lo que SÍ se envía (piezas sin peso cuentan 0, igual que el backend). */
 export function cartWeightGrams(cart: ShipLine[]): number {

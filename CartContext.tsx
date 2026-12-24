@@ -45,6 +45,7 @@ interface CartContextType {
   category_id?: string;
   weight_grams?: number | null;
   requires_shipping?: boolean | number | null;
+  free_shipping_by?: string | null;
   selectedVariant?: {
     uuid: string;
     variant_name: string;

@@ -18,8 +18,9 @@ export interface FreshProduct {
   currency?: string;
   is_active?: boolean | number;
   weight_grams?: number | null;
-  /** 0 = no se envía · 1 = se envía · 2 = envío gratis · 3 = envío gratis por cuenta de la tienda. */
   requires_shipping?: boolean | number | null;
+  /** Envío gratis: 'own' = lo manda la tienda · 'envia' = con paquetería. */
+  free_shipping_by?: string | null;
   variants?: Array<{ uuid: string; variant_name?: string; price_override?: number; is_available?: boolean | number }>;
   is_bundle?: boolean;
   bundle_items?: BundleItem[];
