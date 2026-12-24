@@ -31,7 +31,8 @@ export const ProductDetailPage = () => {
     setLoading(true);
     setError(false);
     axios
-      .get(`${STORE_CONFIG.API_URL}/products/resolve/${uuid}/${STORE_CONFIG.PROJECT_UUID}/`)
+      // Sin "/" al final: con ella la API no reconoce la ruta y responde 401.
+      .get(`${STORE_CONFIG.API_URL}/products/resolve/${uuid}/${STORE_CONFIG.PROJECT_UUID}`)
       .then(({ data }) => {
         // El endpoint responde { success, data }; se acepta también el producto directo.
         const p = data?.data ?? data;
