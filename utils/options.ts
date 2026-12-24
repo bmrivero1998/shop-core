@@ -68,8 +68,14 @@ export function findVariant<V extends OptionVariant>(t: OptionTable<V>, picks: A
 const left = (x: any) => (Number(x?.stock_on_hand) || 0) - (Number(x?.stock_reserved) || 0);
 
 /**
- * Marca como agotado lo que ya no tiene piezas (solo si el producto lleva inventario y el servidor
- * manda el dato). Sin esto se podía elegir una talla sin existencias y el error salía al pagar.
+ * Marca como agotado lo que ya no tiene piezas.
+ *
+ * El catálogo público ya NO manda la existencia exacta (stock_on_hand/stock_reserved):
+ * el servidor la resuelve y manda solo `is_available` por variante y `sold_out`
+ * en el producto. Cuando esos conteos no vienen, se respeta lo que mandó el
+ * servidor. Cuando sí vienen (p. ej. vistas internas con el dato crudo), se
+ * recalcula igual que antes, para no perder el aviso de "Agotado" al elegir una
+ * talla sin piezas.
  */
 export function withStock<P extends object>(product: P): P & { sold_out?: boolean } {
   const p = product as any;
@@ -77,5 +83,5 @@ export function withStock<P extends object>(product: P): P & { sold_out?: boolea
   if (p.variants?.length) {
     return { ...p, variants: p.variants.map((v: any) => (v.stock_on_hand === undefined || left(v) > 0 ? v : { ...v, is_available: false })) };
   }
-  return { ...p, sold_out: p.stock_on_hand !== undefined && left(p) <= 0 };
+  return { ...p, sold_out: p.stock_on_hand !== undefined ? left(p) <= 0 : p.sold_out === true };
 }
