@@ -18,6 +18,8 @@ export interface CartItem {
   weight_grams?: number | null;
   /** false = no se envía (boletos, accesos, descargas). Si falta, se envía. */
   requires_shipping?: boolean;
+  /** true = el negocio absorbe el envío de este producto. */
+  free_shipping?: boolean;
   selectedVariant?: {
   uuid: string;
   variant_name: string;
@@ -139,6 +141,7 @@ const addToCart = (product: any) => {
         category_id: product.category_id,
         weight_grams: product.weight_grams ?? null,
         requires_shipping: !(product.requires_shipping === false || product.requires_shipping === 0),
+        free_shipping: product.requires_shipping === 2,
         selectedVariant: variant
           ? {
               uuid: variant.uuid,

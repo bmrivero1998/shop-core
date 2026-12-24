@@ -33,9 +33,9 @@ export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, d
     const asksAddress = needsAddress || (isPhysical && !ships);
     const postal = normalizePostalCode(country, a.postal_code);
 
-    const { weightGrams, shippableSubtotal } = shipping;
+    const { weightGrams, shippableSubtotal, rateSubtotal, allFreeShipping } = shipping;
     const all: ShippingOption[] = useOptions
-      ? shippingOptionsFor({ config: dbConfig, destination: { country, state: a.state, postal_code: a.postal_code }, subtotal: shippableSubtotal, weightGrams, carrierOptions: quotes?.options })
+      ? shippingOptionsFor({ config: dbConfig, destination: { country, state: a.state, postal_code: a.postal_code }, subtotal: shippableSubtotal, rateSubtotal, allFreeShipping, weightGrams, carrierOptions: quotes?.options })
       : [];
     const pickupOption = all.find((o) => o.kind === 'pickup') ?? null;
     // A domicilio solo se cotiza con un CP de formato válido (el backend lo exige igual).

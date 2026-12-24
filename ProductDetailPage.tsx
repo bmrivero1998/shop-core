@@ -6,6 +6,7 @@ import { useCart } from './CartContext';
 import { STORE_CONFIG } from './config';
 import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
+import { lineShipsFree } from './utils/checkoutTotals';
 import { ProductImage } from './components/ProductImage';
 import { money, parseImages, shippingNote } from './utils/format';
 import { withStock } from './utils/options';
@@ -125,7 +126,7 @@ export const ProductDetailPage = () => {
             </div>
 
             <ul className="lm-perks">
-              <li><Truck size={18} aria-hidden="true" /> {shipping}</li>
+              <li><Truck size={18} aria-hidden="true" /> {lineShipsFree(product) ? <b className="lm-ok">Envío gratis en este producto</b> : shipping}</li>
               <li><ShieldCheck size={18} aria-hidden="true" /> Pago seguro con tarjeta. Recibes tu confirmación por correo.</li>
             </ul>
           </div>

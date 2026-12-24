@@ -17,6 +17,7 @@ export interface FreshProduct {
   currency?: string;
   is_active?: boolean | number;
   weight_grams?: number | null;
+  /** 0 = no se envía · 1 = se envía · 2 = se envía gratis. */
   requires_shipping?: boolean | number | null;
   variants?: Array<{ uuid: string; variant_name?: string; price_override?: number; is_available?: boolean | number }>;
   is_bundle?: boolean;
@@ -74,11 +75,12 @@ export function refreshCart(cart: CartItem[], products: FreshProduct[], money: (
       price,
       weight_grams: p.weight_grams ?? null,
       requires_shipping: !(p.requires_shipping === false || p.requires_shipping === 0),
+      free_shipping: p.requires_shipping === 2,
     };
     if (price !== item.price) {
       notices.push(`Actualizamos el precio de "${label}": ahora ${money(price, item.currency)} (antes ${money(item.price, item.currency)}).`);
       changed = true;
-    } else if (next.weight_grams !== item.weight_grams || next.requires_shipping !== item.requires_shipping) {
+    } else if (next.weight_grams !== item.weight_grams || next.requires_shipping !== item.requires_shipping || next.free_shipping !== (item.free_shipping === true)) {
       changed = true; // datos de envío al día, sin avisar
     }
     items.push(next);
