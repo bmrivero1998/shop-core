@@ -220,7 +220,11 @@ export function freeCheapestOption(options: ShippingOption[]): ShippingOption[] 
   const ship = options.filter((o) => o.kind !== 'pickup');
   if (ship.length === 0 || ship.every((o) => o.price_cents === 0)) return options;
   const cheapest = ship.reduce((a, b) => (b.price_cents < a.price_cents ? b : a));
-  return [{ ...cheapest, price_cents: 0, free: true }, ...options.filter((o) => o.kind === 'pickup')];
+  // Con paquetería, el negocio elige cuál al preparar el pedido: no se le muestra una al comprador.
+  const option: ShippingOption = cheapest.kind === 'carrier'
+    ? { id: cheapest.id, kind: 'carrier', label: 'Envío gratis', price_cents: 0, free: true }
+    : { ...cheapest, price_cents: 0, free: true };
+  return [option, ...options.filter((o) => o.kind === 'pickup')];
 }
 
 /** Opción de los productos con envío gratis que el negocio manda por su cuenta. */
