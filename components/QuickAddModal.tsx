@@ -5,6 +5,7 @@ import { useCart } from '../CartContext';
 import { STORE_CONFIG } from '../config';
 import { useProductChoice } from '../hooks/useProductChoice';
 import { money, parseImages } from '../utils/format';
+import { lineShipsFree } from '../utils/checkoutTotals';
 import { ProductImage } from './ProductImage';
 import { ProductOptions } from './ProductOptions';
 
@@ -45,6 +46,7 @@ export const QuickAddModal: React.FC<{ product: any; onClose: () => void }> = ({
           <h1 className="lm-quick__title" id="lm-quick-title">{product.name}</h1>
           <p className="lm-price lm-num">{money(price, product.currency)}</p>
           {savings > 0 && <span className="lm-save">Ahorras {money(savings, product.currency)}</span>}
+          {lineShipsFree(product) && <span className="lm-save">Envío gratis</span>}
           <Link to={`/product/${product.uuid}`} className="lm-link">Ver detalles</Link>
         </div>
         <button type="button" className="lm-icon-btn" aria-label="Cerrar" onClick={() => ref.current?.close()}><X size={22} /></button>

@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { STORE_CONFIG } from '../../config';
 import { ProductImage } from '../ProductImage';
 import { money } from '../../utils/format';
-import { cartShipping, computeCheckoutTotals, type TotalsConfig } from '../../utils/checkoutTotals';
+import { cartShipping, lineShipsFree, computeCheckoutTotals, type TotalsConfig } from '../../utils/checkoutTotals';
 import type { ShippingOption } from '../../utils/shippingZones';
 
 interface Props {
@@ -24,15 +24,16 @@ interface Props {
 export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destinationCountry, insuranceOptIn, shipping }) => {
   const [open, setOpen] = useState(false);
   const subtotal = cart.reduce((a, i) => a + i.price * i.quantity, 0);
-  const { requiresShipping, shippableSubtotal } = cartShipping(cart);
+  const { requiresShipping, shippableSubtotal, rateSubtotal, allFreeShipping, ownShippingOnly } = cartShipping(cart);
   // Solo boletos/accesos: no hay fila de envío.
   const isPhysical = STORE_CONFIG.businessType === 'physical' && requiresShipping;
   const useOptions = !!shipping?.useOptions;
   const t = computeCheckoutTotals({
-    subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn, shippableSubtotal, requiresShipping,
+    subtotal, config: dbConfig, destinationCountry, isPhysical, insuranceOptIn, shippableSubtotal, requiresShipping, rateSubtotal, allFreeShipping, ownShippingOnly,
     ...(useOptions ? { destination: shipping!.destination, selectedOption: shipping!.selected, weightGrams: shipping!.weightGrams } : {}),
   });
-  const shippingKnown = isPhysical && (useOptions ? t.shippingReady : !!destinationCountry);
+  // Si todo lleva envío gratis ya se sabe que cuesta 0, aunque falte la dirección.
+  const shippingKnown = isPhysical && (allFreeShipping || (useOptions ? t.shippingReady : !!destinationCountry));
 
   return (
     <aside className="lm-aside lm-panel" aria-label="Resumen del pedido">
@@ -51,7 +52,7 @@ export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destin
               <div className="lm-frame lm-frame--contain"><ProductImage src={item.image} alt={item.name} /></div>
               <div>
                 <b>{item.name}</b>
-                <span>{[item.selectedVariant?.variant_name, `x${item.quantity}`].filter(Boolean).join(' · ')}</span>
+                <span>{[item.selectedVariant?.variant_name, `x${item.quantity}`, lineShipsFree(item) && 'Envío gratis'].filter(Boolean).join(' · ')}</span>
               </div>
               <span className="lm-num" style={{ color: 'var(--lm-ink)' }}>{money(item.price * item.quantity, currency)}</span>
             </li>

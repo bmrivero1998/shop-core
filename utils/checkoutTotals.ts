@@ -6,7 +6,10 @@
  */
 
 import {
+  effectiveShippingMode,
+  freeCheapestOption,
   listShippingOptions,
+  ownShippingOptions,
   usesShippingOptions,
   type ShippingDestination,
   type ShippingOption,
@@ -36,10 +39,16 @@ export interface CheckoutTotals {
   shippingReady: boolean;
 }
 
-type ShipLine = { price?: number; quantity: number; weight_grams?: number | null; requires_shipping?: boolean | number | null };
+type ShipLine = { price?: number; quantity: number; weight_grams?: number | null; requires_shipping?: boolean | number | null; free_shipping?: boolean; own_shipping?: boolean; free_shipping_by?: string | null };
 
 /** ¿Esta pieza se envía? Lo que no trae el dato se envía (como el backend). */
 export const lineShips = (i: ShipLine) => i.requires_shipping !== false && i.requires_shipping !== 0;
+
+/** ¿El negocio absorbe el envío de esta pieza? La API lo manda en `free_shipping_by` ('own' o 'envia'). */
+export const lineShipsFree = (i: Pick<ShipLine, 'free_shipping' | 'free_shipping_by'>) => i.free_shipping === true || i.free_shipping_by === 'own' || i.free_shipping_by === 'envia';
+
+/** Con envío gratis, ¿lo manda la tienda por su cuenta? (no se cotiza). */
+export const lineShipsOwn = (i: Pick<ShipLine, 'own_shipping' | 'free_shipping_by'>) => i.own_shipping === true || i.free_shipping_by === 'own';
 
 /** Peso total en gramos de lo que SÍ se envía (piezas sin peso cuentan 0, igual que el backend). */
 export function cartWeightGrams(cart: ShipLine[]): number {
@@ -47,12 +56,31 @@ export function cartWeightGrams(cart: ShipLine[]): number {
 }
 
 /** Lo que importa del carrito para el envío: boletos/accesos ("sin envío") no cuentan. */
-export function cartShipping(cart: ShipLine[]): { requiresShipping: boolean; shippableSubtotal: number; weightGrams: number } {
+export function cartShipping(cart: ShipLine[]): {
+  requiresShipping: boolean;
+  shippableSubtotal: number;
+  /** Peso y mercancía con los que se cobra: sin los productos con envío gratis (salvo que todos lo sean). */
+  weightGrams: number;
+  rateSubtotal: number;
+  /** Todo lo que se envía tiene envío gratis. */
+  allFreeShipping: boolean;
+  /** Todo lo manda la tienda por su cuenta: no se cotiza con paquetería. */
+  ownShippingOnly: boolean;
+} {
   const ships = cart.filter(lineShips);
+  const paying = ships.filter((i) => !lineShipsFree(i));
+  const allFreeShipping = ships.length > 0 && paying.length === 0;
+  const viaCarrier = ships.filter((i) => !lineShipsOwn(i));
+  const ownShippingOnly = ships.length > 0 && viaCarrier.length === 0;
+  const rated = ownShippingOnly ? ships : allFreeShipping ? viaCarrier : paying;
+  const sum = (lines: ShipLine[]) => lines.reduce((a, i) => a + (Number(i.price) || 0) * (Number(i.quantity) || 0), 0);
   return {
     requiresShipping: ships.length > 0,
-    shippableSubtotal: ships.reduce((a, i) => a + (Number(i.price) || 0) * (Number(i.quantity) || 0), 0),
-    weightGrams: cartWeightGrams(cart),
+    shippableSubtotal: sum(ships),
+    weightGrams: cartWeightGrams(rated),
+    rateSubtotal: sum(rated),
+    allFreeShipping,
+    ownShippingOnly,
   };
 }
 
@@ -64,6 +92,10 @@ export function shippingOptionsFor(params: {
   weightGrams?: number;
   /** Modo paqueterías: opciones cotizadas por el servidor (POST /shipping/quote). */
   carrierOptions?: ShippingOption[];
+  /** Mercancía que paga envío (elige la tarifa por monto). Por defecto = subtotal. */
+  rateSubtotal?: number;
+  allFreeShipping?: boolean;
+  ownShippingOnly?: boolean;
 }): ShippingOption[] {
   const { config } = params;
   if (!config || !usesShippingOptions(config)) return [];
@@ -72,13 +104,15 @@ export function shippingOptionsFor(params: {
   const threshold = Number(config.free_shipping_threshold || 0);
   const free = threshold > 0 && params.subtotal >= threshold;
   const flatCost = free ? 0 : country === origin ? Number(config.shipping_local_cost || 0) : Number(config.shipping_intl_cost || 0);
-  return listShippingOptions(
+  const options = listShippingOptions(
     config,
     { ...params.destination, country },
-    { subtotal_cents: params.subtotal, weight_grams: params.weightGrams ?? 0 },
+    { subtotal_cents: params.rateSubtotal ?? params.subtotal, free_basis_cents: params.subtotal, weight_grams: params.weightGrams ?? 0 },
     { cost_cents: flatCost, free },
     params.carrierOptions,
   );
+  if (params.ownShippingOnly && effectiveShippingMode(config) === 'carriers') return ownShippingOptions(options, config, country);
+  return params.allFreeShipping ? freeCheapestOption(options) : options;
 }
 
 /** La opción elegida, o la única disponible (como el backend); null si hay que elegir. */
@@ -122,6 +156,10 @@ export function computeCheckoutTotals(params: {
   shippableSubtotal?: number;
   /** false = nada del carrito se envía (solo boletos/accesos): sin envío ni seguro. */
   requiresShipping?: boolean;
+  rateSubtotal?: number;
+  /** Todo lo que se envía tiene envío gratis. */
+  allFreeShipping?: boolean;
+  ownShippingOnly?: boolean;
   insuranceOptIn?: boolean;
 }): CheckoutTotals {
   const { subtotal, config } = params;
@@ -143,6 +181,9 @@ export function computeCheckoutTotals(params: {
       subtotal: shippable,
       weightGrams: params.weightGrams,
       carrierOptions: params.carrierOptions,
+      rateSubtotal: params.rateSubtotal,
+      allFreeShipping: params.allFreeShipping,
+      ownShippingOnly: params.ownShippingOnly,
     });
     shippingOption = params.selectedOption !== undefined ? params.selectedOption : resolveSelectedOption(options, params.shippingOptionId);
     shippingReady = !!shippingOption;
@@ -155,7 +196,7 @@ export function computeCheckoutTotals(params: {
     const origin = config.origin_country || 'MX';
     const destination = params.destination?.country || params.destinationCountry || '';
 
-    if (threshold > 0 && shippable >= threshold) {
+    if (params.allFreeShipping || (threshold > 0 && shippable >= threshold)) {
       shippingType = 'free_shipping';
     } else if (destination === origin) {
       shippingCost = Number(config.shipping_local_cost || 0);

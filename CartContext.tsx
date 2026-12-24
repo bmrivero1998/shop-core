@@ -1,3 +1,4 @@
+import { lineShipsFree, lineShipsOwn } from './utils/checkoutTotals';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 import './shop.css';
@@ -18,6 +19,10 @@ export interface CartItem {
   weight_grams?: number | null;
   /** false = no se envía (boletos, accesos, descargas). Si falta, se envía. */
   requires_shipping?: boolean;
+  /** true = el negocio absorbe el envío de este producto. */
+  free_shipping?: boolean;
+  /** Con envío gratis: la tienda lo manda por su cuenta (no se cotiza). */
+  own_shipping?: boolean;
   selectedVariant?: {
   uuid: string;
   variant_name: string;
@@ -40,6 +45,7 @@ interface CartContextType {
   category_id?: string;
   weight_grams?: number | null;
   requires_shipping?: boolean | number | null;
+  free_shipping_by?: string | null;
   selectedVariant?: {
     uuid: string;
     variant_name: string;
@@ -139,6 +145,8 @@ const addToCart = (product: any) => {
         category_id: product.category_id,
         weight_grams: product.weight_grams ?? null,
         requires_shipping: !(product.requires_shipping === false || product.requires_shipping === 0),
+        free_shipping: lineShipsFree(product),
+        own_shipping: lineShipsOwn(product),
         selectedVariant: variant
           ? {
               uuid: variant.uuid,

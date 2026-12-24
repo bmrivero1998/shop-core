@@ -215,6 +215,27 @@ export function pickupOption(pickup: PickupConfig | null | undefined): ShippingO
  * `flatCost` es el envío plano ya calculado por el camino de siempre (solo se
  * usa en modo `flat` con recoger en tienda activado).
  */
+/** Pedido donde todo tiene "envío gratis": la opción más barata queda en 0 y es la única (espejo del backend). */
+export function freeCheapestOption(options: ShippingOption[]): ShippingOption[] {
+  const ship = options.filter((o) => o.kind !== 'pickup');
+  if (ship.length === 0 || ship.every((o) => o.price_cents === 0)) return options;
+  const cheapest = ship.reduce((a, b) => (b.price_cents < a.price_cents ? b : a));
+  return [{ ...cheapest, price_cents: 0, free: true }, ...options.filter((o) => o.kind === 'pickup')];
+}
+
+/** Opción de los productos con envío gratis que el negocio manda por su cuenta. */
+export const OWN_OPTION_ID = 'own';
+
+/**
+ * Pedido que el negocio manda por su cuenta: una sola opción en 0, sin paquetería
+ * (espejo del backend). Solo dentro del país de la tienda. Recoger en tienda se conserva.
+ */
+export function ownShippingOptions(options: ShippingOption[], settings: { origin_country?: string | null; fulfillment_mode?: string | null }, country: string): ShippingOption[] {
+  const pickup = options.filter((o) => o.kind === 'pickup');
+  if (settings.fulfillment_mode === 'pickup' || country.toUpperCase() !== (settings.origin_country || 'MX').toUpperCase()) return pickup;
+  return [{ id: OWN_OPTION_ID, kind: 'flat', label: 'Envío gratis de la tienda', price_cents: 0, free: true }, ...pickup];
+}
+
 export function listShippingOptions(
   settings: ShippingSettings,
   dest: ShippingDestination,

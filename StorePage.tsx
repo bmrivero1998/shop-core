@@ -10,6 +10,7 @@ import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
 import { QuickAddModal } from './components/QuickAddModal';
 import { money, parseImages, shippingNote, lowestPrice } from './utils/format';
+import { lineShipsFree } from './utils/checkoutTotals';
 import { withStock } from './utils/options';
 
 export interface Variants {
@@ -170,6 +171,7 @@ export const StorePage = () => {
                         {hasVariants && !soldOut && <span className="lm-note">{optionCount(p)}</span>}
                       </>
                     )}
+                    {lineShipsFree(p as any) && <span className="lm-save">Envío gratis</span>}
                   </div>
                   {soldOut ? (
                     <button className="lm-btn lm-btn--ghost lm-btn--sm" disabled>Agotado</button>

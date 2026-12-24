@@ -4,7 +4,7 @@ import { Minus, Plus, Trash2, X, Truck } from 'lucide-react';
 import { useCart } from './CartContext';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
-import { cartShipping } from './utils/checkoutTotals';
+import { cartShipping, lineShipsFree } from './utils/checkoutTotals';
 import { money } from './utils/format';
 
 /** Cajón del carrito. Cierra con Esc o tocando fuera; el foco entra al abrir y la página no se desplaza detrás. */
@@ -31,8 +31,8 @@ export const CartModal = () => {
 
   // Barra de envío gratis: solo si el negocio la configuró y hay algo que enviar. Cuenta solo lo
   // que se envía (igual que el cobro): boletos/accesos "sin envío" no acercan el envío gratis.
-  const { requiresShipping, shippableSubtotal } = cartShipping(cart);
-  const threshold = requiresShipping && config?.fulfillment_mode !== 'pickup' ? Number(config?.free_shipping_threshold || 0) : 0;
+  const { requiresShipping, shippableSubtotal, allFreeShipping } = cartShipping(cart);
+  const threshold = requiresShipping && !allFreeShipping && config?.fulfillment_mode !== 'pickup' ? Number(config?.free_shipping_threshold || 0) : 0;
   const missing = Math.max(threshold - shippableSubtotal, 0);
   const progress = threshold > 0 ? Math.min(100, Math.round((shippableSubtotal / threshold) * 100)) : 0;
 
@@ -68,6 +68,7 @@ export const CartModal = () => {
                         <div style={{ minWidth: 0 }}>
                           <h3 className="lm-line__name">{item.name}</h3>
                           {item.selectedVariant && <p className="lm-line__var">{item.selectedVariant.variant_name}</p>}
+                          {lineShipsFree(item) && <p className="lm-line__var lm-ok">Envío gratis</p>}
                         </div>
                         <button className="lm-icon-btn" style={{ width: 36, height: 36, marginTop: -6 }} aria-label={`Quitar ${item.name}`} onClick={() => removeFromCart(item.uuid, vid)}>
                           <Trash2 size={16} />
@@ -88,6 +89,11 @@ export const CartModal = () => {
             </ul>
 
             <div className="lm-drawer__foot">
+              {allFreeShipping && (
+                <div className="lm-progress lm-progress--done">
+                  <span style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}><Truck size={16} aria-hidden="true" /> <b className="lm-ok">Tu envío es gratis</b></span>
+                </div>
+              )}
               {threshold > 0 && (
                 <div className={`lm-progress ${missing === 0 ? 'lm-progress--done' : ''}`}>
                   <span style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>
@@ -103,7 +109,7 @@ export const CartModal = () => {
                 <span>Subtotal</span>
                 <span className="lm-num">{money(cartTotal, cartCurrency)}</span>
               </div>
-              <p className="lm-hint" style={{ margin: 0 }}>El envío se calcula en el siguiente paso.</p>
+              <p className="lm-hint" style={{ margin: 0 }}>{allFreeShipping ? 'En el siguiente paso nos dices a dónde lo mandamos.' : 'El envío se calcula en el siguiente paso.'}</p>
               <button className="lm-btn lm-btn--block" onClick={checkout}>Continuar al pago</button>
             </div>
           </>
