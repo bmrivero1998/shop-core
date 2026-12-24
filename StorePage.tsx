@@ -10,6 +10,7 @@ import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
 import { QuickAddModal } from './components/QuickAddModal';
 import { money, parseImages, shippingNote, lowestPrice } from './utils/format';
+import { withStock } from './utils/options';
 
 export interface Variants {
   uuid: string;
@@ -34,13 +35,14 @@ type Product = {
   bundle_items?: unknown[];
   compare_at_price?: number;
   bundle_available?: boolean;
+  sold_out?: boolean;
 };
 
 const categoryName = (id?: string) => ALL_CATEGORIES.find((c) => c.id === id)?.name ?? 'General';
 
 /** Un producto con variantes solo está agotado si TODAS lo están. */
 const isSoldOut = (p: Product) =>
-  isBundleProduct(p) ? p.bundle_available === false : !!p.variants?.length && p.variants.every((v) => !v.is_available);
+  isBundleProduct(p) ? p.bundle_available === false : p.sold_out === true || (!!p.variants?.length && p.variants.every((v) => !v.is_available));
 
 const optionCount = (p: Product) => {
   const n = (p.variants ?? []).filter((v) => v.is_available).length;
@@ -62,7 +64,7 @@ export const StorePage = () => {
     document.title = `${STORE_CONFIG.storeName} — Lemuria México`;
     axios
       .get(`${STORE_CONFIG.API_URL}/products/${STORE_CONFIG.PROJECT_UUID}`)
-      .then((res) => setProducts(Array.isArray(res.data) ? res.data : res.data.data || []))
+      .then((res) => setProducts((Array.isArray(res.data) ? res.data : res.data.data || []).map(withStock)))
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   }, []);

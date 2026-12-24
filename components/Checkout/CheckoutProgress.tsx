@@ -4,10 +4,10 @@ import { Check } from 'lucide-react';
 type Step = 'country' | 'address' | 'payment';
 
 /** Pasos del checkout. El paso "País" solo aparece si la tienda vende a más de un país. */
-export const CheckoutProgress: React.FC<{ step: Step; withCountry?: boolean }> = ({ step, withCountry = false }) => {
+export const CheckoutProgress: React.FC<{ step: Step; withCountry?: boolean; ships?: boolean }> = ({ step, withCountry = false, ships = true }) => {
   const steps: { key: Step; label: string }[] = [
     ...(withCountry ? [{ key: 'country' as Step, label: 'País' }] : []),
-    { key: 'address', label: 'Datos y envío' },
+    { key: 'address', label: ships ? 'Datos y envío' : 'Tus datos' },
     { key: 'payment', label: 'Pago' },
   ];
   const current = steps.findIndex((s) => s.key === step);

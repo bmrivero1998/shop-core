@@ -46,6 +46,8 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
   // El seguro va solo sobre lo que se envía (no sobre boletos/accesos), igual que el backend.
   const insuranceAmount = calculateInsurance(sel.shippableSubtotal, dbConfig, true);
 
+  const asksCity = !!quotes?.enabled || !sel.needsAddress;
+
   const validate = (): Errors => {
     const e: Errors = {};
     if (!customerData.name.trim()) e.name = 'Escribe tu nombre completo.';
@@ -54,12 +56,12 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
     if (sel.ships && sel.useOptions && !sel.selected && (sel.wantsPickup || sel.postalOk)) {
       e.shipping_option = sel.wantsPickup ? 'Esta opción no está disponible.' : quotes?.enabled && quotes.status === 'loading' ? 'Espera un momento: estamos cotizando tu envío.' : 'Elige cómo quieres recibir tu pedido.';
     }
-    if (sel.needsAddress) {
+    if (sel.asksAddress) {
       if (!a.postal_code) e.postal_code = 'Escribe tu código postal.';
       else if (!sel.postalOk) e.postal_code = sel.postalError;
-      else if (!isShippingAvailable) e.postal_code = 'Aún no enviamos a este código postal.';
+      else if (sel.needsAddress && !isShippingAvailable) e.postal_code = 'Aún no enviamos a este código postal.';
       if (!a.state.trim()) e.state = 'Escribe tu estado.';
-      if (quotes?.enabled && !a.city.trim()) e.city = 'Escribe tu ciudad o municipio.';
+      if (asksCity && !a.city.trim()) e.city = 'Escribe tu ciudad o municipio.';
       if (!a.neighborhood.trim()) e.neighborhood = 'Elige o escribe tu colonia.';
       if (!a.street.trim()) e.street = 'Escribe tu calle.';
       if (!a.number_ext.trim()) e.number_ext = 'Falta el número exterior.';
@@ -122,10 +124,10 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
         </section>
       )}
 
-      {sel.needsAddress && (
+      {sel.asksAddress && (
         <section className="lm-panel">
-          <h2 className="lm-h2">Dirección de entrega</h2>
-          <p className="lm-hint" style={{ marginBottom: '1.25rem' }}>Con tu código postal te sugerimos la colonia y el estado.</p>
+          <h2 className="lm-h2">{sel.needsAddress ? 'Dirección de entrega' : 'Dirección de facturación'}</h2>
+          <p className="lm-hint" style={{ marginBottom: '1.25rem' }}>{sel.needsAddress ? '' : 'Este pedido no lleva envío; usamos estos datos para tu compra. '}Con tu código postal te sugerimos la colonia y el estado.</p>
           <div className="lm-form-grid">
             <Field error={errors.postal_code} name="postal_code" label="Código postal">
               <div style={{ position: 'relative' }}>
@@ -136,7 +138,7 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
             <Field error={errors.state} name="state" label="Estado">
               <input {...aria('state')} className="lm-input" type="text" autoComplete="address-level1" value={a.state} onChange={(e) => updateBillingAddressField('state', e.target.value)} />
             </Field>
-            {quotes?.enabled && (
+            {asksCity && (
               <Field error={errors.city} name="city" label="Ciudad o municipio" span2>
                 <input {...aria('city')} className="lm-input" type="text" autoComplete="address-level2" value={a.city} onChange={(e) => updateBillingAddressField('city', e.target.value)} />
               </Field>
@@ -160,9 +162,11 @@ export const AddressStep: React.FC<Props> = ({ checkout, dbConfig, quotes }) => 
             <Field error={errors.number_int} name="number_int" label="Número interior" optional>
               <input {...aria('number_int')} className="lm-input" type="text" value={a.number_int || ''} onChange={(e) => updateBillingAddressField('number_int', e.target.value)} />
             </Field>
-            <Field error={errors.references} name="references" label="Referencias para el repartidor" optional span2>
-              <input {...aria('references')} className="lm-input" type="text" value={a.references || ''} onChange={(e) => updateBillingAddressField('references', e.target.value)} />
-            </Field>
+            {sel.needsAddress && (
+              <Field error={errors.references} name="references" label="Referencias para el repartidor" optional span2>
+                <input {...aria('references')} className="lm-input" type="text" value={a.references || ''} onChange={(e) => updateBillingAddressField('references', e.target.value)} />
+              </Field>
+            )}
             <Field error={errors.tax_id} name="tax_id" label="RFC" optional span2>
               <input {...aria('tax_id')} className="lm-input" type="text" autoCapitalize="characters" placeholder="XAXX010101000" value={customerData.tax_id || ''} onChange={(e) => updateCustomerData('tax_id', e.target.value.toUpperCase())} />
               <p className="lm-hint">No emitimos facturas automáticamente. Si la necesitas, pídela por WhatsApp al terminar tu compra.</p>

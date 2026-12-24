@@ -1,5 +1,6 @@
 import React from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { OptionPicker } from './OptionPicker';
 import type { ProductChoice } from '../hooks/useProductChoice';
 
 /** Opciones de un producto: talla/opción, piezas del combo y cantidad. */
@@ -11,7 +12,7 @@ export const ProductOptions: React.FC<{ choice: ProductChoice }> = ({ choice }) 
         <div className="lm-section lm-bundle" id="lm-variants">
           <p className="lm-section__title">
             <span>Arma tu combo</span>
-            {showPick && missingChoice && <span className="lm-error" role="alert">Elige la talla de cada pieza</span>}
+            {showPick && missingChoice && <span className="lm-error" role="alert">Elige las opciones de cada pieza</span>}
           </p>
           <ol className="lm-bundle__list">
             {bundleItems.map((item, idx) => (
@@ -21,20 +22,7 @@ export const ProductOptions: React.FC<{ choice: ProductChoice }> = ({ choice }) 
                   {item.variants.length === 0 && <span className="lm-note"> · Incluido</span>}
                 </p>
                 {item.variants.length > 0 && (
-                  <div className="lm-chips" role="radiogroup" aria-label={`Talla de ${item.name}`}>
-                    {item.variants.map((v) => (
-                      <button
-                        key={v.uuid}
-                        role="radio"
-                        aria-checked={chosen[item.slot_id] === v.uuid}
-                        disabled={!v.is_available}
-                        className="lm-chip"
-                        onClick={() => pickSlot(item.slot_id, v.uuid)}
-                      >
-                        {v.variant_name}
-                      </button>
-                    ))}
-                  </div>
+                  <OptionPicker variants={item.variants} of={item.name} showMissing={showPick} onPick={(v) => pickSlot(item.slot_id, v?.uuid)} />
                 )}
               </li>
             ))}
@@ -43,25 +31,8 @@ export const ProductOptions: React.FC<{ choice: ProductChoice }> = ({ choice }) 
       )}
 
       {variants.length > 0 && (
-        <div className="lm-section" id="lm-variants" role="radiogroup" aria-label="Opción">
-          <p className="lm-section__title">
-            <span>Opción</span>
-            {showPick && !selectedVariant && <span className="lm-error" role="alert">Elige una opción para continuar</span>}
-          </p>
-          <div className="lm-chips">
-            {variants.map((v) => (
-              <button
-                key={v.uuid}
-                role="radio"
-                aria-checked={selectedVariant?.uuid === v.uuid}
-                disabled={!v.is_available}
-                className="lm-chip"
-                onClick={() => pickVariant(v)}
-              >
-                {v.variant_name}
-              </button>
-            ))}
-          </div>
+        <div className="lm-section" id="lm-variants">
+          <OptionPicker variants={variants} showMissing={showPick && !selectedVariant} onPick={pickVariant} />
         </div>
       )}
 

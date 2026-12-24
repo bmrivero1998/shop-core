@@ -211,6 +211,9 @@ body:has(.lm-shop)::before, body:has(.lm-drawer)::before { display: none !import
 .lm-chip:hover:not(:disabled) { border-color: var(--lm-gold); }
 .lm-chip[aria-checked="true"] { background: var(--lm-gold); color: #1a1205; border-color: var(--lm-gold); }
 .lm-chip:disabled { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+.lm-options { display: grid; gap: 1rem; }
+.lm-options__val { margin-left: .5rem; font-weight: 400; color: var(--lm-gold-hi); }
+.lm-plus { font-size: .75em; font-weight: 400; color: var(--lm-parchment); }
 .lm-qty { display: inline-flex; align-items: center; border: 1px solid var(--lm-rule); border-radius: var(--lm-radius); background: var(--lm-deep); }
 .lm-qty button { width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--lm-ink); border-radius: var(--lm-radius); }
 .lm-qty button:hover:not(:disabled) { color: var(--lm-gold-hi); }

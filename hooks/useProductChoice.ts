@@ -19,14 +19,14 @@ export function useProductChoice(product: any) {
   const isBundle = isBundleProduct(product);
   const bundleItems: BundleItem[] = isBundle ? product.bundle_items : [];
   const variants: any[] = isBundle ? [] : product?.variants ?? [];
-  const soldOut = isBundle ? product.bundle_available === false : variants.length > 0 && variants.every((v) => !v.is_available);
+  const soldOut = isBundle ? product.bundle_available === false : product?.sold_out === true || (variants.length > 0 && variants.every((v) => !v.is_available));
   const price: number = product ? (isBundle ? product.price : variantPrice(product.price, selectedVariant)) : 0;
   const savings = isBundle ? bundleSavings(product) : 0;
   const missingChoice = isBundle ? !bundleComplete(bundleItems, chosen) : variants.length > 0 && !selectedVariant;
 
   const reset = () => { setQty(1); setSelectedVariant(null); setChosen({}); setShowPick(false); };
-  const pickVariant = (v: any) => { setSelectedVariant(v); setShowPick(false); };
-  const pickSlot = (slotId: string, variantUuid: string) => { setChosen((c) => ({ ...c, [slotId]: variantUuid })); setShowPick(false); };
+  const pickVariant = (v: any | null) => { setSelectedVariant(v); if (v) setShowPick(false); };
+  const pickSlot = (slotId: string, variantUuid: string | undefined) => { setChosen((c) => ({ ...c, [slotId]: variantUuid })); };
 
   /** Agrega al carrito. Devuelve false (y enciende el aviso) si falta elegir algo. */
   const add = (): boolean => {

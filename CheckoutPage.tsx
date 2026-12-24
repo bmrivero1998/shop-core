@@ -174,7 +174,7 @@ export const CheckoutPage = () => {
               customerData={customerData}
               dbConfig={dbConfig as any}
               insuranceOptIn={insuranceOptIn && !sel.wantsPickup}
-              shipping={{ useOptions: sel.useOptions, selected: sel.selected, weightGrams: sel.weightGrams, destination: sel.destination, needsAddress: sel.needsAddress }}
+              shipping={{ useOptions: sel.useOptions, selected: sel.selected, weightGrams: sel.weightGrams, destination: sel.destination, asksAddress: sel.asksAddress }}
               onEdit={() => setStep('address')}
             />
           </>
@@ -189,7 +189,7 @@ export const CheckoutPage = () => {
       <div className="lm-wrap">
         <Link to="/store" className="lm-back">← Seguir comprando</Link>
         <h1 className="lm-title" style={{ fontSize: 'clamp(1.5rem, 4vw, 2.1rem)', marginTop: '.75rem' }}>Finalizar compra</h1>
-        <CheckoutProgress step={step} withCountry={!SINGLE_COUNTRY} />
+        <CheckoutProgress step={step} ships={sel.ships} withCountry={!SINGLE_COUNTRY} />
         {cartNotices.length > 0 && (
           <div className="lm-alert" role="status" style={{ marginBottom: '1rem' }}>
             <AlertCircle size={18} aria-hidden="true" />

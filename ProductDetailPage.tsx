@@ -8,6 +8,7 @@ import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
 import { money, parseImages, shippingNote } from './utils/format';
+import { withStock } from './utils/options';
 import { useProductChoice } from './hooks/useProductChoice';
 import { ProductOptions } from './components/ProductOptions';
 
@@ -33,7 +34,7 @@ export const ProductDetailPage = () => {
       .get(`${STORE_CONFIG.API_URL}/products/resolve/${uuid}/${STORE_CONFIG.PROJECT_UUID}`)
       .then(({ data }) => {
         // El endpoint responde { success, data }; se acepta también el producto directo.
-        const p = data?.data ?? data;
+        const p = withStock(data?.data ?? data);
         setProduct(p);
         choice.reset();
         document.title = `${p?.name ?? 'Producto'} — ${STORE_CONFIG.storeName}`;
@@ -114,7 +115,7 @@ export const ProductDetailPage = () => {
             </p>
             {product.description && <p className="lm-product__desc">{product.description}</p>}
 
-            <ProductOptions choice={choice} />
+            <ProductOptions key={product.uuid} choice={choice} />
 
             <div className="lm-actions">
               <button className="lm-btn lm-btn--block" disabled={soldOut} onClick={() => submit(true)}>{soldOut ? 'Agotado' : STORE_CONFIG.text.buyNow}</button>
@@ -135,7 +136,7 @@ export const ProductDetailPage = () => {
       <div className="lm-buybar">
         <span className="lm-price lm-num">{money(price * qty, product.currency)}</span>
         <button className="lm-btn" disabled={soldOut} onClick={() => submit(false)}>
-          {soldOut ? 'Agotado' : missingChoice ? (isBundle ? 'Elegir tallas' : 'Elegir opción') : STORE_CONFIG.text.addToCart}
+          {soldOut ? 'Agotado' : missingChoice ? 'Elegir opciones' : STORE_CONFIG.text.addToCart}
         </button>
       </div>
 
