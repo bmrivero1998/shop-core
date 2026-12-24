@@ -9,6 +9,8 @@
  * tallas distintas son dos renglones distintos.
  */
 
+import { shortVariantName } from './options';
+
 export interface BundleItemVariant {
   uuid: string;
   variant_name: string;
@@ -62,7 +64,7 @@ export function bundleLabel(items: BundleItem[], selections: BundleSelection[]):
     .map((i) => {
       const vid = bySlot.get(i.slot_id);
       const v = i.variants.find((x) => x.uuid === vid);
-      return v ? `${i.name}: ${v.variant_name}` : i.name;
+      return v ? `${i.name}: ${shortVariantName(v.variant_name)}` : i.name;
     })
     .join(' · ');
 }

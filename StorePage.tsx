@@ -8,7 +8,9 @@ import { STORE_CONFIG } from './config';
 import { ALL_CATEGORIES } from './data/category';
 import { useProjectConfig } from './hooks/useProjectConfig';
 import { ProductImage } from './components/ProductImage';
+import { QuickAddModal } from './components/QuickAddModal';
 import { money, parseImages, shippingNote, lowestPrice } from './utils/format';
+import { withStock } from './utils/options';
 
 export interface Variants {
   uuid: string;
@@ -33,13 +35,19 @@ type Product = {
   bundle_items?: unknown[];
   compare_at_price?: number;
   bundle_available?: boolean;
+  sold_out?: boolean;
 };
 
 const categoryName = (id?: string) => ALL_CATEGORIES.find((c) => c.id === id)?.name ?? 'General';
 
 /** Un producto con variantes solo está agotado si TODAS lo están. */
 const isSoldOut = (p: Product) =>
-  isBundleProduct(p) ? p.bundle_available === false : !!p.variants?.length && p.variants.every((v) => !v.is_available);
+  isBundleProduct(p) ? p.bundle_available === false : p.sold_out === true || (!!p.variants?.length && p.variants.every((v) => !v.is_available));
+
+const optionCount = (p: Product) => {
+  const n = (p.variants ?? []).filter((v) => v.is_available).length;
+  return `${n} ${n === 1 ? 'opción' : 'opciones'}`;
+};
 
 export const StorePage = () => {
   const [products, setProducts] = useState<Product[]>([]);
@@ -47,14 +55,16 @@ export const StorePage = () => {
   const [failed, setFailed] = useState(false);
   const [selectedCat, setSelectedCat] = useState('all');
   const [search, setSearch] = useState('');
-  const { addToCart, setIsOpen, totalItems } = useCart();
+  /** Producto abierto en el modal de opciones. */
+  const [picking, setPicking] = useState<Product | null>(null);
+  const { setIsOpen, totalItems } = useCart();
   const { config } = useProjectConfig();
 
   useEffect(() => {
     document.title = `${STORE_CONFIG.storeName} — Lemuria México`;
     axios
       .get(`${STORE_CONFIG.API_URL}/products/${STORE_CONFIG.PROJECT_UUID}`)
-      .then((res) => setProducts(Array.isArray(res.data) ? res.data : res.data.data || []))
+      .then((res) => setProducts((Array.isArray(res.data) ? res.data : res.data.data || []).map(withStock)))
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
   }, []);
@@ -157,17 +167,15 @@ export const StorePage = () => {
                     ) : (
                       <>
                         <span className="lm-price lm-num">{hasVariants ? 'Desde ' : ''}{money(lowestPrice(p as any), p.currency)}</span>
-                        {hasVariants && !soldOut && <span className="lm-note">{p.variants!.filter((v) => v.is_available).length} opciones</span>}
+                        {hasVariants && !soldOut && <span className="lm-note">{optionCount(p)}</span>}
                       </>
                     )}
                   </div>
                   {soldOut ? (
                     <button className="lm-btn lm-btn--ghost lm-btn--sm" disabled>Agotado</button>
-                  ) : hasVariants ? (
-                    <Link to={`/product/${p.uuid}`} className="lm-btn lm-btn--ghost lm-btn--sm">{isBundle ? 'Armar combo' : 'Elegir opción'}</Link>
                   ) : (
-                    <button className="lm-btn lm-btn--sm" onClick={() => addToCart({ ...p, quantity: 1 })}>
-                      {STORE_CONFIG.text.addToCart}
+                    <button className={`lm-btn lm-btn--sm ${hasVariants ? 'lm-btn--ghost' : ''}`} aria-haspopup="dialog" onClick={() => setPicking(p)}>
+                      {isBundle ? 'Armar combo' : hasVariants ? 'Elegir opción' : STORE_CONFIG.text.addToCart}
                     </button>
                   )}
                 </div>
@@ -176,6 +184,8 @@ export const StorePage = () => {
           })}
         </div>
       </main>
+
+      {picking && <QuickAddModal product={picking} onClose={() => setPicking(null)} />}
 
       <button className="lm-fab" onClick={() => setIsOpen(true)} aria-label={`Abrir carrito, ${totalItems} ${totalItems === 1 ? 'artículo' : 'artículos'}`}>
         <ShoppingBag size={22} />

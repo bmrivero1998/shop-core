@@ -29,6 +29,8 @@ export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, d
     const offersShipping = !useOptions || fulfillment !== 'pickup';
     const wantsPickup = offersPickup && (fulfillment === 'pickup' || deliveryMethod === 'pickup');
     const needsAddress = ships && !wantsPickup;
+    // Aunque nada se envíe, el pedido lleva dirección de facturación (solo se omite al recoger en tienda).
+    const asksAddress = needsAddress || (isPhysical && !ships);
     const postal = normalizePostalCode(country, a.postal_code);
 
     const { weightGrams, shippableSubtotal } = shipping;
@@ -41,7 +43,7 @@ export function useShippingSelection(checkout: ReturnType<typeof useCheckout>, d
     const selected = !useOptions ? null : wantsPickup ? pickupOption : resolveSelectedOption(shipOptions, shippingOptionId);
 
     return {
-      ships, shippableSubtotal, useOptions, fulfillment, offersPickup, offersShipping, wantsPickup, needsAddress,
+      ships, shippableSubtotal, useOptions, fulfillment, offersPickup, offersShipping, wantsPickup, needsAddress, asksAddress,
       postalOk: postal.ok, postalError: postal.ok ? '' : postal.error,
       shipOptions, pickupOption, selected, weightGrams, destination: { country, state: a.state, postal_code: a.postal_code },
     };

@@ -39,7 +39,7 @@ export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destin
       <button type="button" className="lm-sum-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span>Tu pedido <span className="lm-note lm-num">({cart.reduce((a, i) => a + i.quantity, 0)})</span></span>
         <span style={{ display: 'flex', alignItems: 'center', gap: '.5rem' }}>
-          <span className="lm-price lm-num">{money(shippingKnown ? t.total : subtotal, currency)}</span>
+          <span className="lm-price lm-num">{money(shippingKnown ? t.total : subtotal, currency)}{isPhysical && !shippingKnown && <small className="lm-plus"> + envío</small>}</span>
           <ChevronDown className="lm-chev" size={18} aria-hidden="true" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} />
         </span>
       </button>
@@ -74,7 +74,7 @@ export const OrderSummary: React.FC<Props> = ({ cart, currency, dbConfig, destin
           )}
           <div className="lm-row lm-row--total">
             <dt>Total</dt>
-            <dd className="lm-num" style={{ color: 'var(--lm-gold-hi)' }}>{money(shippingKnown ? t.total : subtotal, currency)}</dd>
+            <dd className="lm-num" style={{ color: 'var(--lm-gold-hi)' }}>{money(shippingKnown ? t.total : subtotal, currency)}{isPhysical && !shippingKnown && <small className="lm-plus"> + envío</small>}</dd>
           </div>
         </dl>
       </div>

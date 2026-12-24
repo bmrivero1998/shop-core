@@ -20,7 +20,7 @@ interface PaymentStepProps {
     selected: ShippingOption | null;
     weightGrams: number;
     destination: { country?: string; state?: string; postal_code?: string };
-    needsAddress: boolean;
+    asksAddress: boolean;
   };
   onEdit?: () => void;
 }
@@ -52,7 +52,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
     insuranceOptIn,
     ...(shipping?.useOptions ? { destination: shipping.destination, selectedOption: shipping.selected, weightGrams: shipping.weightGrams } : {}),
   });
-  const showAddress = shipping ? shipping.needsAddress : STORE_CONFIG.businessType === 'physical' && requiresShipping;
+  const showAddress = shipping ? shipping.asksAddress : STORE_CONFIG.businessType === 'physical';
 
   return (
     <div>
