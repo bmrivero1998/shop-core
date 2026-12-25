@@ -1,5 +1,6 @@
 import { SUPPORTED_COUNTRIES } from '../../config';
 import { Globe, ArrowRight, MessageCircle, AlertCircle } from 'lucide-react';
+import { usesShippingOptions } from '../../utils/shippingZones';
 import type { CheckoutContext, ProjectConfig } from '../../interfaces/config.interface';
 
 interface CountryStepProps {
@@ -19,7 +20,9 @@ export const CountryStep = ({ checkout, dbConfig }: CountryStepProps) => {
   const originCountryCode = dbConfig.origin_country;
   const hasSelectedCountry = !!selectedCountry;
   const isInternational = hasSelectedCountry && selectedCountry !== originCountryCode;
-  const hasIntlRate = Number(dbConfig.shipping_intl_cost) > 0;
+  // Con zonas o recoger en tienda, el costo (o la falta de cobertura) se ve en el siguiente paso.
+  const byOptions = usesShippingOptions(dbConfig);
+  const hasIntlRate = Number(dbConfig.shipping_intl_cost) > 0 || byOptions;
 
   const canProceed = hasSelectedCountry && (!isInternational || (isInternational && hasIntlRate));
 
@@ -96,7 +99,7 @@ export const CountryStep = ({ checkout, dbConfig }: CountryStepProps) => {
         ) : (
           hasSelectedCountry && canProceed && (
             <div className="space-y-4">
-              {isInternational && (
+              {isInternational && !byOptions && (
                 <div className="bg-blue-50 p-4 rounded-2xl flex gap-3 border border-blue-100">
                   <AlertCircle className="text-blue-500 shrink-0" size={18} />
                   <p className="text-[11px] text-blue-700 font-bold leading-tight">

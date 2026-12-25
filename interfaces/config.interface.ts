@@ -18,6 +18,14 @@ export interface ProjectConfig {
   free_shipping_threshold: number;
   support_email: string;
   origin_country: string;
+  /** Cómo entrega el negocio: solo envíos (lo de siempre), solo recoger en tienda o ambos. */
+  fulfillment_mode?: 'shipping' | 'pickup' | 'both';
+  /** Tarifa plana de siempre o por zonas/peso/monto. */
+  shipping_mode?: 'flat' | 'zones' | 'carriers';
+  shipping_zones?: import('../utils/shippingZones').ShippingZone[];
+  pickup_config?: import('../utils/shippingZones').PickupConfig | null;
+  /** Llaves públicas de la cuenta de cobro conectada en MetriTrak. */
+  payment_public_keys?: { paypal_client_id?: string } | null;
   /** Textos de la tienda; aquí viene la barra de anuncio. */
   text?: { announcement?: StoreAnnouncement; [key: string]: unknown } | null;
 }

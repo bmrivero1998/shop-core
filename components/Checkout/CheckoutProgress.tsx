@@ -4,18 +4,19 @@ import { Globe, MapPin, CreditCard, Check } from 'lucide-react';
 
 interface CheckoutProgressProps {
   step: 'country' | 'address' | 'payment';
+  /** false = la tienda vende en un solo país y no lo pregunta. */
+  withCountry?: boolean;
 }
 
-export const CheckoutProgress: React.FC<CheckoutProgressProps> = ({ step }) => {
+export const CheckoutProgress: React.FC<CheckoutProgressProps> = ({ step, withCountry = true }) => {
   const steps = [
-    { key: 'country', label: 'País', icon: Globe },
+    ...(withCountry ? [{ key: 'country', label: 'País', icon: Globe }] : []),
     { key: 'address', label: 'Envío', icon: MapPin },
     { key: 'payment', label: 'Pago', icon: CreditCard }
   ];
 
   // Índices para lógica de completado
-  const stepIndex = { country: 0, address: 1, payment: 2 };
-  const currentIdx = stepIndex[step];
+  const currentIdx = steps.findIndex((s) => s.key === step);
 
   return (
     <div className="w-full py-8">

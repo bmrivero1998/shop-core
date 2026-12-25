@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { STORE_CONFIG } from '../../config'; 
 import { 
   MapPin,  
   User, 
@@ -13,12 +12,20 @@ import {
   Info
 } from 'lucide-react';
 import type { useCheckout } from '../../hooks/useCheckout';
+import type { ShippingSelection } from '../../hooks/useShippingSelection';
+import type { ProjectConfig } from '../../interfaces/config.interface';
+import { phoneDigits } from '../../utils/postalCode';
+import { CrAddressFields } from './CrAddressFields';
+import { DeliveryOptions, DeliveryMethodPicker } from './DeliveryOptions';
 
 interface Props {
   checkout: ReturnType<typeof useCheckout>;
+  /** Opciones de entrega para este carrito y dirección. */
+  sel: ShippingSelection;
+  dbConfig: ProjectConfig;
 }
 
-export const AddressStep: React.FC<Props> = ({ checkout }) => {
+export const AddressStep: React.FC<Props> = ({ checkout, sel, dbConfig }) => {
   const {
     customerData,
     updateCustomerData,
@@ -34,8 +41,17 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
 
   const [errors, setErrors] = useState<string[]>([]);
 
-  // Determinar si pedimos dirección (si es producto físico)
-  const isPhysical = STORE_CONFIG.businessType === 'physical';
+  // Se pide dirección si algo se envía y no lo recoge en tienda
+  const isPhysical = sel.needsAddress;
+  const isCR = sel.country === 'CR';
+  const digits = phoneDigits(sel.country);
+
+  const handlePhone = (raw: string) => {
+    let value = raw.replace(/\D/g, '');
+    // Pegado con lada: +506 8888-7777
+    if (isCR && value.length > digits && value.startsWith('506')) value = value.slice(3);
+    updateCustomerData('phone', value.slice(0, digits));
+  };
 
   const validateAndContinue = (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,10 +60,14 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
     // 1. Validaciones de Contacto
     if (!customerData.name.trim()) newErrors.push("El nombre es requerido");
     if (!customerData.email.trim() || !customerData.email.includes('@')) newErrors.push("Email inválido");
-    if (!customerData.phone.trim() || customerData.phone.length < 10) newErrors.push("Teléfono a 10 dígitos requerido");
+    if (!customerData.phone.trim() || customerData.phone.length < digits) newErrors.push(`Teléfono a ${digits} dígitos requerido`);
 
     // 2. Validaciones de Dirección (Solo si es físico)
-    if (isPhysical) {
+    if (isPhysical && isCR) {
+      if (!customerData.billing_address.postal_code) newErrors.push("Elige tu provincia, cantón y distrito");
+      if (!customerData.billing_address.street.trim()) newErrors.push("Escribe otras señas para encontrar tu casa");
+      if (!isShippingAvailable) newErrors.push("Tu distrito requiere cotización manual.");
+    } else if (isPhysical) {
       if (!customerData.billing_address.postal_code) newErrors.push("El código postal es requerido");
       if (!customerData.billing_address.neighborhood) newErrors.push("La colonia es requerida");
       if (!customerData.billing_address.street) newErrors.push("La calle es requerida");
@@ -57,6 +77,11 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
       if (!isShippingAvailable) {
         newErrors.push("Tu código postal requiere cotización manual.");
       }
+    }
+
+    // 3. Tarifa elegida (zonas o recoger en tienda)
+    if (sel.useOptions && !sel.selected && (sel.wantsPickup || sel.postalOk)) {
+      newErrors.push(sel.shipOptions.length || sel.wantsPickup ? "Elige una opción de entrega" : "Todavía no enviamos a esa dirección");
     }
 
     setErrors(newErrors);
@@ -94,9 +119,9 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
               <input
                 type="tel"
                 value={customerData.phone}
-                onChange={(e) => updateCustomerData('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                onChange={(e) => handlePhone(e.target.value)}
                 className="w-full pl-10 pr-3 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-black transition font-medium"
-                placeholder="10 dígitos"
+                placeholder={`${digits} dígitos`}
               />
             </div>
           </div>
@@ -116,7 +141,9 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
         </div>
       </section>
 
-      {/* SECCIÓN 2: DIRECCIÓN DE ENTREGA (Solo si es Physical) */}
+      <DeliveryMethodPicker checkout={checkout} sel={sel} dbConfig={dbConfig} />
+
+      {/* SECCIÓN 2: DIRECCIÓN DE ENTREGA (Solo si se envía) */}
       {isPhysical && (
         <section className="space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b mt-8">
@@ -126,8 +153,10 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
             </h3>
           </div>
 
+          {isCR && <CrAddressFields checkout={checkout} />}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            
+            {!isCR && <>
             {/* Código Postal (Trigger de Lógica) */}
             <div className="space-y-1">
               <label className="text-[10px] font-black text-gray-400 uppercase">Código Postal</label>
@@ -232,17 +261,19 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
               />
             </div>
 
-            {/* RFC / Tax ID (Opcional) */}
+            </>}
+
+            {/* Cédula o RFC (Opcional) */}
             <div className="space-y-1 md:col-span-2 mt-2 pt-4 border-t border-dashed">
               <label className="text-[10px] font-black text-gray-400 uppercase flex items-center gap-1">
-                <FileText size={12}/> RFC / Tax ID (Opcional)
+                <FileText size={12}/> {isCR ? 'Cédula (Opcional)' : 'RFC / Tax ID (Opcional)'}
               </label>
               <input
                 type="text"
                 value={customerData.tax_id || ''}
                 onChange={(e) => updateCustomerData('tax_id', e.target.value.toUpperCase())}
                 className="w-full p-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-black transition font-mono uppercase"
-                placeholder="XAXX010101000"
+                placeholder={isCR ? '1-2345-6789' : 'XAXX010101000'}
               />
             </div>
 
@@ -272,6 +303,8 @@ export const AddressStep: React.FC<Props> = ({ checkout }) => {
           )}
         </section>
       )}
+
+      <DeliveryOptions checkout={checkout} sel={sel} />
 
       {/* --- DISCLAIMER FISCAL (PROTECCIÓN LEGAL) --- */}
       <div className="bg-gray-100 p-4 rounded-2xl flex gap-3 border border-gray-200">

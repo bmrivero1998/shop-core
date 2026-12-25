@@ -18,6 +18,10 @@ export interface CartItem {
 };
   /** Solo combos: la talla elegida para cada pieza. */
   bundleSelections?: BundleSelection[];
+  /** Para calcular el envío igual que el servidor. */
+  weight_grams?: number | null;
+  requires_shipping?: boolean | number | null;
+  free_shipping_by?: string | null;
 }
 
 interface CartContextType {
@@ -131,6 +135,9 @@ const addToCart = (product: any) => {
         quantity: qtyToAdd,
         sku: product.sku,
         category_id: product.category_id,
+        weight_grams: product.weight_grams ?? null,
+        requires_shipping: !(product.requires_shipping === false || product.requires_shipping === 0),
+        free_shipping_by: product.free_shipping_by ?? null,
         selectedVariant: variant
           ? {
               uuid: variant.uuid,

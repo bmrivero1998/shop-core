@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { ShieldCheck, Loader2, ShoppingBag, MapPin, User, ChevronDown, ChevronUp, Package } from 'lucide-react';
 import { useCart } from '../../CartContext';
 import type { ProjectConfig } from '../../interfaces/config.interface';
+import type { ShippingSelection } from '../../hooks/useShippingSelection';
+import { STORE_CONFIG } from '../../config';
+import { cartShipping, computeCheckoutTotals } from '../../utils/checkoutTotals';
 
 // --- PASARELA DE PAGO: Gazel Shop solo cobra vía PayPal ---
 import { PayPalPaymentForm } from './PaypalForm';
@@ -11,9 +14,12 @@ interface PaymentStepProps {
   paymentData: any;
   customerData: any;
   dbConfig: ProjectConfig;
+  shipping: ShippingSelection;
+  /** Regresar a corregir los datos. */
+  onEdit: () => void;
 }
 
-export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData, customerData, dbConfig }) => {
+export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerData, dbConfig, shipping, onEdit }) => {
   const { cart, cartCurrency } = useCart();
   const [showProducts, setShowProducts] = useState(false);
 
@@ -26,17 +32,24 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
     );
   }
 
-  // --- Lógica original de cálculo ---
-  const originCountry = dbConfig.origin_country || 'MX';
-  const destCountry = customerData.billing_address?.country || 'MX';
-  const isInternational = originCountry !== destCountry;
-  
-  const shippingCost = isInternational 
-    ? Number(dbConfig.shipping_intl_cost || 0)
-    : Number(dbConfig.shipping_local_cost || 0);
-
+  // Mismo cálculo que el servidor (utils/checkoutTotals): lo que se ve es lo que se cobra.
   const productsSubtotal = cart.reduce((acc, item) => acc + (item.price * item.quantity), 0);
-  const finalTotal = productsSubtotal + shippingCost;
+  const cartInfo = cartShipping(cart);
+  const { shippingCost, shippingType, total: finalTotal } = computeCheckoutTotals({
+    subtotal: productsSubtotal,
+    config: dbConfig,
+    destination: shipping.destination,
+    selectedOption: shipping.selected,
+    weightGrams: cartInfo.weightGrams,
+    isPhysical: STORE_CONFIG.businessType === 'physical',
+    shippableSubtotal: cartInfo.shippableSubtotal,
+    requiresShipping: cartInfo.requiresShipping,
+    rateSubtotal: cartInfo.rateSubtotal,
+    allFreeShipping: cartInfo.allFreeShipping,
+    ownShippingOnly: cartInfo.ownShippingOnly,
+  });
+  const shippingLabel = shipping.selected ? shipping.selected.label
+    : shippingType === 'international' ? 'Envío (Internacional)' : 'Envío (Nacional)';
 
   const formatCurrency = (amount: number, currency: string) => {
     return new Intl.NumberFormat('es-MX', {
@@ -94,10 +107,12 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
              <span>Subtotal</span>
              <span>{formatCurrency(productsSubtotal, cartCurrency)}</span>
            </div>
-           <div className="flex justify-between items-center text-xs text-gray-500">
-             <span>Envío ({isInternational ? 'Internacional' : 'Nacional'})</span>
-             <span>{shippingCost > 0 ? formatCurrency(shippingCost, cartCurrency) : 'Gratis'}</span>
-           </div>
+           {shipping.ships && (
+             <div className="flex justify-between items-center text-xs text-gray-500">
+               <span>{shippingLabel}</span>
+               <span>{shippingCost > 0 ? formatCurrency(shippingCost, cartCurrency) : 'Gratis'}</span>
+             </div>
+           )}
         </div>
 
         <div className="flex justify-between items-end mb-1 pt-2 border-t border-gray-200">
@@ -112,7 +127,8 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
       <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-3">
          <div className="flex items-center gap-2 mb-2 text-gray-400 border-b border-gray-200 pb-2">
           <ShieldCheck size={16} />
-          <span className="text-[10px] font-black uppercase tracking-widest">Datos de Facturación</span>
+          <span className="text-[10px] font-black uppercase tracking-widest">{shipping.wantsPickup ? 'Tus datos' : 'Datos de entrega'}</span>
+          <button type="button" onClick={onEdit} className="ml-auto min-h-[44px] px-2 text-xs font-bold text-gray-700 underline">Cambiar</button>
         </div>
 
         <div className="flex items-start gap-3">
@@ -127,6 +143,9 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
         <div className="flex items-start gap-3">
             <MapPin size={16} className="text-gray-400 mt-0.5 shrink-0"/>
             <div>
+                {shipping.wantsPickup ? (
+                  <p className="text-xs text-gray-600 font-medium">Recoges en: {dbConfig.pickup_config?.address}</p>
+                ) : (<>
                 <p className="text-xs text-gray-600 font-medium">
                     {customerData.billing_address.street} {customerData.billing_address.number_ext}
                     {customerData.billing_address.number_int ? ` Int ${customerData.billing_address.number_int}` : ''}
@@ -137,6 +156,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
                 <p className="text-xs text-gray-500">
                     {customerData.billing_address.city}, {customerData.billing_address.state}, {customerData.billing_address.country}
                 </p>
+                </>)}
             </div>
         </div>
       </div>
@@ -146,6 +166,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ provider, paymentData,
         <PayPalPaymentForm
           ppOrderId={paymentData.ppOrderId}
           currency={dbConfig.base_currency}
+          clientId={dbConfig.payment_public_keys?.paypal_client_id}
         />
       )}
     </div>

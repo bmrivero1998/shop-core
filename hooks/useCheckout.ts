@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useCart } from '../CartContext';
 import { STORE_CONFIG } from '../config';
+import { crPlaceFromPostalCode } from '../utils/crDivision';
 
 // --- TIPOS ---
 export interface AddressData {
@@ -38,6 +39,10 @@ export const useCheckout = () => {
   const [isShippingAvailable, setIsShippingAvailable] = useState<boolean>(true);
   const [shippingSameAsBilling, setShippingSameAsBilling] = useState(true);
   
+  // Entrega: a domicilio o recoger en tienda (si el negocio ofrece ambas) y la tarifa elegida.
+  const [deliveryMethod, setDeliveryMethod] = useState<'ship' | 'pickup'>('ship');
+  const [shippingOptionId, setShippingOptionId] = useState<string>('');
+
   // 2. PAÍS SELECCIONADO
   const [selectedCountry, setSelectedCountry] = useState<string>('');
   
@@ -171,6 +176,23 @@ export const useCheckout = () => {
     }, 800);
   };
 
+  /** Costa Rica: al elegir el distrito se llenan provincia, cantón y código postal. */
+  const selectCrDistrict = (postalCode: string) => {
+    const place = crPlaceFromPostalCode(postalCode);
+    setCustomerData(prev => ({
+      ...prev,
+      billing_address: {
+        ...prev.billing_address,
+        country: 'CR',
+        state: place?.province.name ?? '',
+        city: place?.canton.name ?? '',
+        neighborhood: place?.district.name ?? '',
+        postal_code: place ? postalCode : ''
+      }
+    }));
+    setIsShippingAvailable(place ? checkShippingAvailability(postalCode) : true);
+  };
+
   const handleColoniaSelect = (colonia: {placeName: string, state: string}) => {
     setCustomerData(prev => ({
       ...prev,
@@ -231,6 +253,11 @@ export const useCheckout = () => {
     isShippingAvailable,
     customerData,
     shippingSameAsBilling,
+    deliveryMethod,
+    setDeliveryMethod,
+    shippingOptionId,
+    setShippingOptionId,
+    selectCrDistrict,
     colonias,
     isLoadingColonias,
 

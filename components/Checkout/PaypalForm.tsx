@@ -10,15 +10,21 @@ import { STORE_CONFIG } from '../../config';
 interface PayPalPaymentFormProps {
   ppOrderId: string;
   currency: string;
+  /** Client ID público de la cuenta que el negocio conectó en MetriTrak. */
+  clientId?: string | null;
   onSuccess?: (id: string) => void;
 }
 
 export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
   ppOrderId,
   currency,
+  clientId,
   onSuccess
 }) => {
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // La cuenta conectada en MetriTrak manda; la de config.ts solo si alguien la llenó de verdad.
+  const paypalClientId = clientId || (STORE_CONFIG.PAYPAL_CLIENT_ID.startsWith('tu_') ? '' : STORE_CONFIG.PAYPAL_CLIENT_ID);
 
   const handleApprove: PayPalButtonsComponentProps['onApprove'] = async (data) => {
     if (!data.orderID) return;
@@ -61,11 +67,19 @@ export const PayPalPaymentForm: React.FC<PayPalPaymentFormProps> = ({
     return ppOrderId;
   };
 
+  if (!paypalClientId) {
+    return (
+      <p role="alert" className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm font-bold text-amber-800">
+        Esta tienda todavía no puede recibir pagos. Escríbenos y te ayudamos a terminar tu compra.
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-4">
      <PayPalScriptProvider
         options={{
-          clientId: STORE_CONFIG.PAYPAL_CLIENT_ID,
+          clientId: paypalClientId,
           currency: (currency || 'MXN').toUpperCase(),
           intent: 'capture'
         }}
