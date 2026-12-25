@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useCart } from './CartContext';
 import { CartModal } from './CartModal';
 import { STORE_CONFIG } from './config';
+import { variantPrice } from './utils/format';
 import { 
   Search, 
   ShoppingCart, 
@@ -131,12 +132,9 @@ const ProductModal = ({
     cartCurrency.toLowerCase() !==
       product.currency.toLowerCase();
 
-  // 🔥 Precio dinámico con override
+  // 🔥 Precio con el extra de la variante (se suma al base, como lo cobra el servidor)
   const finalPrice =
-    selectedVariant &&
-    selectedVariant.price_override > 0
-      ? selectedVariant.price_override
-      : product.price;
+    variantPrice(product.price, selectedVariant);
 
   const handleAddToCart = () => {
     if (isBundle) {

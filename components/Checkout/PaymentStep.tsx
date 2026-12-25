@@ -9,6 +9,16 @@ import { cartShipping, computeCheckoutTotals } from '../../utils/checkoutTotals'
 // --- PASARELA DE PAGO: Gazel Shop solo cobra vía PayPal ---
 import { PayPalPaymentForm } from './PaypalForm';
 
+/** Desglose que regresa el servidor al crear el pago (centavos). */
+interface ChargeSummary {
+  subtotal: number;
+  discount_cents: number;
+  shipping_cost: number;
+  insurance_cost: number;
+  total: number;
+  currency: string;
+}
+
 interface PaymentStepProps {
   provider: 'paypal';
   paymentData: any;
@@ -32,10 +42,10 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerD
     );
   }
 
-  // Mismo cálculo que el servidor (utils/checkoutTotals): lo que se ve es lo que se cobra.
+  // Cálculo local (utils/checkoutTotals), solo por si el servidor no manda el desglose.
   const productsSubtotal = cart.reduce((acc, item) => acc + (item.price * item.quantity), 0);
   const cartInfo = cartShipping(cart);
-  const { shippingCost, shippingType, total: finalTotal } = computeCheckoutTotals({
+  const local = computeCheckoutTotals({
     subtotal: productsSubtotal,
     config: dbConfig,
     destination: shipping.destination,
@@ -48,6 +58,14 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerD
     allFreeShipping: cartInfo.allFreeShipping,
     ownShippingOnly: cartInfo.ownShippingOnly,
   });
+  // Lo que el servidor va a cobrar manda (precios vigentes y descuentos automáticos).
+  const summary: ChargeSummary | undefined = paymentData.summary;
+  const currency = summary?.currency || dbConfig.base_currency || cartCurrency;
+  const subtotal = summary?.subtotal ?? productsSubtotal;
+  const discount = summary?.discount_cents ?? 0;
+  const shippingCost = summary?.shipping_cost ?? local.shippingCost;
+  const finalTotal = summary?.total ?? local.total;
+  const { shippingType } = local;
   const shippingLabel = shipping.selected ? shipping.selected.label
     : shippingType === 'international' ? 'Envío (Internacional)' : 'Envío (Nacional)';
 
@@ -94,7 +112,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerD
                   <p className="text-xs text-gray-500">Cant: {item.quantity}</p>
                 </div>
                 <div className="font-medium text-gray-900">
-                  {formatCurrency(item.price * item.quantity, cartCurrency)}
+                  {formatCurrency(item.price * item.quantity, item.currency)}
                 </div>
               </div>
             ))}
@@ -105,12 +123,18 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerD
         <div className="space-y-1 mb-3 pt-2">
            <div className="flex justify-between items-center text-xs text-gray-500">
              <span>Subtotal</span>
-             <span>{formatCurrency(productsSubtotal, cartCurrency)}</span>
+             <span>{formatCurrency(subtotal, currency)}</span>
            </div>
+           {discount > 0 && (
+             <div className="flex justify-between items-center text-xs text-green-700 font-bold">
+               <span>Descuento</span>
+               <span>-{formatCurrency(discount, currency)}</span>
+             </div>
+           )}
            {shipping.ships && (
              <div className="flex justify-between items-center text-xs text-gray-500">
                <span>{shippingLabel}</span>
-               <span>{shippingCost > 0 ? formatCurrency(shippingCost, cartCurrency) : 'Gratis'}</span>
+               <span>{shippingCost > 0 ? formatCurrency(shippingCost, currency) : 'Gratis'}</span>
              </div>
            )}
         </div>
@@ -118,7 +142,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerD
         <div className="flex justify-between items-end mb-1 pt-2 border-t border-gray-200">
           <span className="text-gray-600 text-sm font-medium">Total a Pagar</span>
           <span className="text-2xl font-black text-gray-900 tracking-tight">
-            {formatCurrency(finalTotal, cartCurrency)}
+            {formatCurrency(finalTotal, currency)}
           </span>
         </div>
       </div>
@@ -165,7 +189,7 @@ export const PaymentStep: React.FC<PaymentStepProps> = ({ paymentData, customerD
       {paymentData?.ppOrderId && (
         <PayPalPaymentForm
           ppOrderId={paymentData.ppOrderId}
-          currency={dbConfig.base_currency}
+          currency={currency}
           clientId={dbConfig.payment_public_keys?.paypal_client_id}
         />
       )}

@@ -4,6 +4,7 @@ import { useCart } from './CartContext';
 import { STORE_CONFIG, SUPPORTED_COUNTRIES } from './config';
 import { useCheckout } from './hooks/useCheckout';
 import { useShippingSelection } from './hooks/useShippingSelection';
+import { useCartRefresh } from './hooks/useCartRefresh';
 import { checkoutLine } from './utils/bundle';
 
 import { EmptyCart } from './components/Checkout/EmptyCart';
@@ -18,9 +19,13 @@ import type { ProjectConfig } from './interfaces/config.interface';
 /** Si la tienda solo vende en un país, no se pregunta. */
 const ONLY_COUNTRY = Object.keys(SUPPORTED_COUNTRIES).length === 1 ? Object.keys(SUPPORTED_COUNTRIES)[0] : null;
 
+/** Pedido sin pagar de esta visita: el siguiente lo reemplaza y suelta lo que tenía apartado. */
+const PENDING_ORDER_KEY = 'metritrak_pending_order';
+
 export const CheckoutPage = () => {
   const { cart, cartCurrency } = useCart();
   const checkout = useCheckout();
+  const { notices, ready: cartReady } = useCartRefresh();
   const { step, setStep, customerData, setLoading, selectedCountry, setSelectedCountry, updateBillingAddressField } = checkout;
 
   const [dbConfig, setDbConfig] = useState<ProjectConfig | null>(null);
@@ -86,6 +91,7 @@ export const CheckoutPage = () => {
       const attempt = attemptRef.current;
 
       try {
+        const replaces = sessionStorage.getItem(PENDING_ORDER_KEY);
         const payload = {
           project_uuid: STORE_CONFIG.PROJECT_UUID,
           // Combos llevan bundle_selections (talla de cada pieza); lo demás va igual que antes.
@@ -103,6 +109,7 @@ export const CheckoutPage = () => {
           success_url:  `${window.location.origin}/checkout/success` || "https://example.com/success",
           failure_url: `${window.location.origin}/checkout/cancel` || "https://example.com/cancel",
           locale: STORE_CONFIG.locale || 'es-MX',
+          ...(replaces ? { replaces_order_uuid: replaces } : {}),
           // Zonas o recoger en tienda: el servidor recalcula el costo con este id.
           ...(sel.useOptions && sel.selected ? { shipping_option_id: sel.selected.id } : {}),
         };
@@ -113,6 +120,8 @@ export const CheckoutPage = () => {
           payload
         );
 
+        // Aunque ya haya regresado: ese pedido existe y el siguiente tiene que soltarlo.
+        if (data?.data?.orderUuid) sessionStorage.setItem(PENDING_ORDER_KEY, data.data.orderUuid);
         if (attempt !== attemptRef.current) return;
         if (data.success && data.data) {
           setPaymentData(data.data);
@@ -142,7 +151,7 @@ export const CheckoutPage = () => {
     sel.selected?.id,
   ]);
 
-  if (configLoading) {
+  if (configLoading || !cartReady) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="animate-spin text-gray-400" size={40} />
@@ -158,8 +167,14 @@ export const CheckoutPage = () => {
     );
   }
 
+  const cartNotices = notices.length > 0 && (
+    <div role="status" className="max-w-lg mx-auto mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900 space-y-1">
+      {notices.map((n) => <p key={n}>{n}</p>)}
+    </div>
+  );
+
   if (cart.length === 0) {
-    return <EmptyCart />;
+    return <>{cartNotices}<EmptyCart /></>;
   }
 
   const renderStep = () => {
@@ -199,6 +214,7 @@ export const CheckoutPage = () => {
     <div className="min-h-screen bg-white pb-20">
       <CheckoutProgress step={step} withCountry={!ONLY_COUNTRY || dbConfig.origin_country !== ONLY_COUNTRY} />
       <div className="container mx-auto px-4">
+        {cartNotices}
         {renderStep()}
       </div>
     </div>

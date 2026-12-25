@@ -79,6 +79,10 @@ export const AddressStep: React.FC<Props> = ({ checkout, sel, dbConfig }) => {
       }
     }
 
+    if (sel.useOptions && isPhysical && !isCR && customerData.billing_address.postal_code && !sel.postalOk) {
+      newErrors.push(sel.postalError);
+    }
+
     // 3. Tarifa elegida (zonas o recoger en tienda)
     if (sel.useOptions && !sel.selected && (sel.wantsPickup || sel.postalOk)) {
       newErrors.push(sel.shipOptions.length || sel.wantsPickup ? "Elige una opción de entrega" : "Todavía no enviamos a esa dirección");

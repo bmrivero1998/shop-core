@@ -49,6 +49,8 @@ removeFromCart: (uuid: string, variantUuid?: string) => void;
 updateQuantity: (uuid: string, delta: number, variantUuid?: string) => void;
 
   clearCart: () => void;
+  /** Pone el carrito al día con los productos actuales (ver useCartRefresh). */
+  replaceCart: (items: CartItem[]) => void;
   cartTotal: number;
   cartCurrency: string;
   totalItems: number; 
@@ -183,6 +185,8 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
 };
 
 
+  const replaceCart = (items: CartItem[]) => setCart(items);
+
   const clearCart = () => {
     setCart([]);
     localStorage.removeItem('metritrak_cart');
@@ -198,6 +202,7 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
       removeFromCart,
       updateQuantity,
       clearCart,
+      replaceCart,
       cartTotal,
       cartCurrency,
       totalItems,
