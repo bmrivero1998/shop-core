@@ -18,6 +18,10 @@ export interface CartItem {
 };
   /** Solo combos: la talla elegida para cada pieza. */
   bundleSelections?: BundleSelection[];
+  /** Para calcular el envío igual que el servidor. */
+  weight_grams?: number | null;
+  requires_shipping?: boolean | number | null;
+  free_shipping_by?: string | null;
 }
 
 interface CartContextType {
@@ -45,6 +49,8 @@ removeFromCart: (uuid: string, variantUuid?: string) => void;
 updateQuantity: (uuid: string, delta: number, variantUuid?: string) => void;
 
   clearCart: () => void;
+  /** Pone el carrito al día con los productos actuales (ver useCartRefresh). */
+  replaceCart: (items: CartItem[]) => void;
   cartTotal: number;
   cartCurrency: string;
   totalItems: number; 
@@ -131,6 +137,9 @@ const addToCart = (product: any) => {
         quantity: qtyToAdd,
         sku: product.sku,
         category_id: product.category_id,
+        weight_grams: product.weight_grams ?? null,
+        requires_shipping: !(product.requires_shipping === false || product.requires_shipping === 0),
+        free_shipping_by: product.free_shipping_by ?? null,
         selectedVariant: variant
           ? {
               uuid: variant.uuid,
@@ -176,6 +185,8 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
 };
 
 
+  const replaceCart = (items: CartItem[]) => setCart(items);
+
   const clearCart = () => {
     setCart([]);
     localStorage.removeItem('metritrak_cart');
@@ -191,6 +202,7 @@ const updateQuantity = (uuid: string, delta: number, variantUuid?: string) => {
       removeFromCart,
       updateQuantity,
       clearCart,
+      replaceCart,
       cartTotal,
       cartCurrency,
       totalItems,
